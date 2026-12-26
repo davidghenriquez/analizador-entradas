@@ -15,7 +15,7 @@ Qué hace:
 Abre la versión publicada en GitHub Pages, o la carpeta con cualquier servidor web local. La página tiene la lista de mercados a la izquierda y tres partes:
 
 1. **Señal.** Gráfico y ficha con entrada, stop loss, take profit y probabilidad según la última vela guardada. Solo en diario: en 4 horas y 1 hora no se muestran señales.
-2. **Resultado histórico.** Cómo habría evolucionado una cuenta con el capital y el riesgo que escribas, operación a operación.
+2. **Resultado histórico.** Cómo habría evolucionado una cuenta con el capital y el riesgo que escribas, operación a operación. El botón **Stop dinámico** cambia el take profit por un stop que sigue al precio, aquí y en el repaso; la señal no cambia.
 3. **Repaso de operaciones.** Las operaciones una a una, vela a vela.
 
 El detalle del modelo, el examen, el glosario, los datos propios y los ajustes están plegados al final.

@@ -2,6 +2,7 @@
   const $ = id => document.getElementById(id);
   const IV_NAME = { '1h': '1 hora', '4h': '4 horas', '1d': 'diario' };
 
+  let tested = null;     // prueba con take profit fijo; result es la misma o su versión con stop dinámico
   let bars = null, result = null, thr = 0.44;
   let iv = '1d';
   let source = null;     // { name, id?, iv? }: id solo en los mercados de la lista
@@ -219,7 +220,8 @@
     const p = params();
     const res = Backtest.run(bars, p);
     if (my !== job) return;
-    result = res;
+    tested = res;
+    applyTrail();
     thr = minProb(p);
     $('thr').value = thr;
     $('trust').classList.remove('busy');
@@ -229,6 +231,24 @@
     renderCalibration();
     renderWeights();
   }
+
+  // Stop dinámico: mismas entradas del modelo, otra salida
+  let trail = store.get('trail') === '1';
+  const trailBtns = document.querySelectorAll('[data-trail]');
+  function applyTrail() {
+    result = trail ? tested.trailing ||= Backtest.withTrailing(tested, bars) : tested;
+  }
+  function showTrail() {
+    trailBtns.forEach(b => b.setAttribute('aria-pressed', trail));
+    show('trailNote', trail);
+  }
+  trailBtns.forEach(b => b.addEventListener('click', () => {
+    trail = !trail;
+    store.set('trail', trail ? '1' : '0');
+    showTrail();
+    if (result) { applyTrail(); renderResults(); }
+  }));
+  showTrail();
 
   $('thr').addEventListener('input', () => { if (result) { thr = +$('thr').value; renderResults(); } });
   $('risk').value = store.get('risk') || 10;
@@ -256,7 +276,7 @@
       [/tramos positivos/, chk.positiveBlocks ? `solo ganó en ${chk.positiveBlocks} de los 4 periodos probados` : 'no ganó en ninguno de los 4 periodos probados'],
     ];
     const reasons = chk.fails.map(f => (WHY.find(([re]) => re.test(f)) || [0, f])[1]);
-    $('trustBody').innerHTML = m.n ? `<p class="status ${chk.edge ? 'good' : 'bad'}">${chk.edge ? '✓ Pasa el filtro' : '✕ No pasa el filtro'}</p>
+    $('trustBody').innerHTML = m.n ? `<p class="status ${chk.edge ? 'good' : 'bad'}">${chk.edge ? '✓ Pasa el filtro' : '✕ No pasa el filtro'}${trail ? ' con stop dinámico' : ''}</p>
       ${chk.edge ? '' : `<p class="hint">Motivo: ${reasons.join('; ')}.</p>`}
       <h3>Aciertos en toda la prueba</h3>
       <div class="bars">
@@ -462,7 +482,7 @@
 
   function renderCalibration() {
     $('calTable').innerHTML = `<tr><th>El modelo dijo</th><th>Casos</th><th>Media que dijo</th><th>Acierto real</th></tr>`
-      + Backtest.calibration(result).map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td>
+      + Backtest.calibration(tested).map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td>
         <td>${b.n}</td><td>${pct(b.sumP / b.n)}</td><td>${pct(b.wins / b.n)}</td></tr>`).join('');
   }
 
@@ -477,7 +497,7 @@
   }
 
   function renderTrades(trades) {
-    const d = priceDigits(), WHY = { TP: 'Take profit', SL: 'Stop loss' };
+    const d = priceDigits(), WHY = { TP: 'Take profit', SL: 'Stop loss', Dinámico: 'Stop dinámico' };
     $('tradesTable').innerHTML = `<tr><th>Entrada</th><th>Dirección</th><th>Prob.</th><th>Precio entrada</th><th>Precio salida</th><th>Salida por</th><th>R</th></tr>`
       + (trades.slice(-30).reverse().map(t => `<tr><td>${fmtDate(bars[t.entryIdx].t)}</td>
         <td>${t.dir > 0 ? 'Compra' : 'Venta'}</td><td>${pct(t.prob)}</td><td>${t.entry.toFixed(d)}</td><td>${t.exit.toFixed(d)}</td>
@@ -626,7 +646,7 @@
       if (my !== job) return;
       const s = result.current;
       if (!s) throw new Error('no hay datos suficientes para la última vela.');
-      const chk = Backtest.edgeCheck(result, Backtest.selectTrades(result, thr));
+      const chk = Backtest.edgeCheck(tested, Backtest.selectTrades(tested, thr));
       const dir = s.pL >= s.pS ? 1 : -1, prob = Math.max(s.pL, s.pS), entry = bars[s.idx].c + dir * p.cost;
       const o = { dir, p: prob, minProb: minProb(p), entry, stop: entry - dir * p.sl * s.atr, target: entry + dir * p.tp * s.atr };
       renderDecision({ kind: !chk.edge ? 'avoid' : prob >= o.minProb ? 'enter' : 'wait', o, t: bars[s.idx].t, maxBars: p.maxBars });

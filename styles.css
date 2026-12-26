@@ -35,6 +35,9 @@ button {
 }
 button.secondary { background: transparent; color: var(--text); border-color: var(--border); }
 button.secondary:hover { background: var(--sunk); }
+button.toggle { background: transparent; color: var(--text); border-color: var(--border); }
+button.toggle:hover { background: var(--sunk); }
+button.toggle[aria-pressed=true] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
 label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
@@ -128,7 +131,7 @@ canvas { width: 100%; height: 340px; display: block; touch-action: pan-y; cursor
 .starts button:hover { background: var(--sunk); }
 .starts button[aria-pressed=true] { background: var(--ink); color: var(--on-ink); }
 .starts button:focus-visible { outline-offset: -3px; }
-#period { margin-top: 0.7rem; }
+#period, #trailNote { margin-top: 0.7rem; }
 .busy .trust-money { display: none; }
 
 /* Repaso */

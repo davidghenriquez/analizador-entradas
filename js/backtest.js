@@ -63,6 +63,13 @@ const Backtest = (() => {
     return { prep, probL, probS, startTest, skipped, current, weights, models, params: p, n };
   }
 
+  // Las mismas predicciones, pero saliendo con stop dinámico en vez de take profit
+  function withTrailing(res, bars) {
+    const p = { ...res.params, trail: true }, { feats } = res.prep;
+    const out = dir => bars.map((_, i) => feats.X[i] ? Model.simulate(bars, i, dir, feats.atr[i], p) : null);
+    return { ...res, params: p, prep: { feats, outL: out(1), outS: out(-1) } };
+  }
+
   // Selecciona operaciones sin solaparse: solo una abierta a la vez.
   function selectTrades(res, thr) {
     const { prep, probL, probS, startTest, n } = res;
@@ -185,7 +192,7 @@ const Backtest = (() => {
     return { edge: fails.length === 0, fails, m, base, auc: a, lift, blocks: bl, positiveBlocks: positive };
   }
 
-  return { run, selectTrades, withFinancing, metrics, baseline, calibration, auc, blocks, edgeCheck };
+  return { run, withTrailing, selectTrades, withFinancing, metrics, baseline, calibration, auc, blocks, edgeCheck };
 })();
 
 globalThis.Backtest = Backtest;

@@ -37,6 +37,8 @@ const Model = (() => {
     return { X, atr, names: FEATURE_NAMES };
   }
 
+  // Con p.trail no hay take profit: al cierre de cada vela el stop se acerca al mejor precio alcanzado,
+  // siempre a la distancia inicial, y nunca retrocede. stops[j] es el stop vigente en la vela e + j.
   // Simula una entrada decidida al cierre de la vela i y ejecutada en la apertura de i+1.
   // dir = 1 largo, -1 corto. Devuelve null si no hay velas suficientes para resolverla.
   function simulate(bars, i, dir, a, p) {
@@ -45,27 +47,32 @@ const Model = (() => {
     if (last >= bars.length || !(a > 0)) return null;
     const entry = bars[e].o + dir * p.cost;
     const dist = p.sl * a;
-    const sl = entry - dir * dist;
+    const sl0 = entry - dir * dist, stops = p.trail ? [sl0] : undefined;
+    let sl = sl0;
     const tp = entry + dir * p.tp * a;
 
     for (let k = e; k <= last; k++) {
       const b = bars[k];
       const hitSL = dir > 0 ? b.l <= sl : b.h >= sl;
-      const hitTP = dir > 0 ? b.h >= tp : b.l <= tp;
+      const hitTP = !p.trail && (dir > 0 ? b.h >= tp : b.l <= tp);
       if (hitSL) {
         // Si en la misma vela se tocan SL y TP, se asume lo peor (SL). Con gap, se sale a la apertura.
         const gap = k > e && (dir > 0 ? b.o < sl : b.o > sl);
         const exit = gap ? b.o : sl;
-        return { dir, entryIdx: e, exitIdx: k, entry, exit, r: dir * (exit - entry) / dist, reason: 'SL' };
+        return { dir, entryIdx: e, exitIdx: k, entry, exit, r: dir * (exit - entry) / dist, reason: sl === sl0 ? 'SL' : 'Dinámico', stops };
       }
       if (hitTP) {
         const gap = k > e && (dir > 0 ? b.o > tp : b.o < tp);
         const exit = gap ? b.o : tp;
         return { dir, entryIdx: e, exitIdx: k, entry, exit, r: dir * (exit - entry) / dist, reason: 'TP' };
       }
+      if (p.trail && k < last) {
+        sl = dir > 0 ? Math.max(sl, b.h - dist) : Math.min(sl, b.l + dist);
+        stops.push(sl);
+      }
     }
     const exit = bars[last].c;
-    return { dir, entryIdx: e, exitIdx: last, entry, exit, r: dir * (exit - entry) / dist, reason: 'Tiempo' };
+    return { dir, entryIdx: e, exitIdx: last, entry, exit, r: dir * (exit - entry) / dist, reason: 'Tiempo', stops };
   }
 
   // Regresión logística con regularización L2 y descenso de gradiente (Adam).

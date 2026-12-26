@@ -36,9 +36,10 @@ const Chart = (() => {
       setLevels(lv) {
         lines.forEach(l => series.removePriceLine(l));
         lines = [];
-        prices = lv ? [lv.entry, lv.stop, lv.target] : [];
+        prices = lv ? [lv.entry, lv.stop, lv.target].filter(Number.isFinite) : [];
         if (!lv) return;
         for (const [price, color, title] of [[lv.entry, cssVar('--line'), 'Entrada'], [lv.stop, cssVar('--bad'), 'Stop loss'], [lv.target, cssVar('--good'), 'Take profit']]) {
+          if (!Number.isFinite(price)) continue;
           lines.push(series.createPriceLine({ price, color, lineWidth: 1, axisLabelVisible: true, title }));
         }
       },
