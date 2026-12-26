@@ -160,3 +160,14 @@ footer { color: var(--muted); font-size: 0.88rem; padding-bottom: 32px; }
   .stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 }
 @media (min-width: 1700px) { body { font-size: 18px; } }
+
+/* Aviso con el resultado del examen */
+#aviso { border-left: 6px solid var(--bad); }
+#aviso h2 { margin-bottom: 8px; }
+#aviso p { margin: 0 0 10px; max-width: 95ch; }
+#aviso table { max-width: 860px; margin-top: 10px; }
+#aviso .hint { margin: 12px 0 0; }
+@media (max-width: 520px) {
+  #aviso table { font-size: 0.82rem; }
+  #aviso th, #aviso td { white-space: normal; padding: 7px 4px; }
+}

@@ -70,7 +70,7 @@ const Replay = (() => {
       const t = closing;
       const why = { TP: 'Llegó al take profit', SL: 'Saltó el stop loss', Tiempo: `Se cerró al pasar ${res.params.maxBars} velas` }[t.reason];
       const amount = `${signed(Math.abs(t.r)).replace('+', '')} veces lo arriesgado`;
-      const detail = `${why}. Entró en ${price(t.entry)} y salió en ${price(t.exit)}, tras ${t.exitIdx - t.entryIdx + 1} velas.`;
+      const detail = `${why}. Entró en ${price(t.entry)} y salió en ${price(t.exit)}, tras ${t.exitIdx - t.entryIdx + 1} velas. Incluye el coste de mantenerla por la noche.`;
       // Si en la misma vela hay una entrada nueva, el resultado anterior queda en una línea
       html += signal
         ? `<p>La anterior <strong class="${t.r > 0 ? 'good' : 'bad'}">${t.r > 0 ? 'ganó' : 'perdió'} ${amount}</strong>. Ahora hay otra entrada:</p>`
@@ -78,7 +78,7 @@ const Replay = (() => {
     }
     if (signal) {
       const t = signal, lv = levels(t);
-      html += `<div class="reco ${t.dir > 0 ? 'buy' : 'sell'}"><div class="title">${side(t)}, ${pct(t.prob)} de probabilidad</div>
+      html += `<div class="reco"><div class="title">${side(t)}, ${pct(t.prob)} de probabilidad</div>
         <div class="levels">
           <div><span>Entrada</span><strong>${price(t.entry)}</strong></div>
           <div class="l-bad"><span>Stop loss</span><strong>${price(lv.stop)}</strong></div>
@@ -89,7 +89,7 @@ const Replay = (() => {
       html += `<div class="reco"><div class="title">Operación en marcha: ${side(open)}</div>
         <p>Lleva ${i - open.entryIdx + 1} de ${res.params.maxBars} velas como máximo.</p></div>`;
     } else if (!closing) {
-      html += `<div class="reco"><div class="title">Aquí no entra</div>
+      html += `<div class="reco"><div class="title">Aquí el modelo no entraría</div>
         <p>${Number.isFinite(pL) ? `Compra ${pct(pL)}, venta ${pct(pS)}. Hace falta al menos ${pct(thr)}.` : 'No hay predicción para esta vela.'}</p></div>`;
     }
 

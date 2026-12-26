@@ -1,3 +1,6 @@
 node_modules/
 worker/.wrangler/
 worker/.dev.vars
+
+# Precios descargados y trabajo interno del gauntlet: no se publican
+gauntlet/

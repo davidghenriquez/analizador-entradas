@@ -59,9 +59,9 @@
   function renderMarkets() {
     document.querySelectorAll('#ivSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.iv === iv)));
     $('ivHint').textContent = {
-      '1d': 'Cada vela es un día. Es la opción más útil aquí, porque los datos se renuevan una vez al día.',
-      '4h': 'Cada vela son 4 horas. Los datos se renuevan una vez al día, así que la señal puede haber caducado.',
-      '1h': 'Cada vela es una hora. Los datos se renuevan una vez al día, así que la señal estará caducada: sirve para estudiar.',
+      '1d': 'Cada vela es un día. Los datos se renuevan una vez al día.',
+      '4h': 'Cada vela son 4 horas. Aquí no se enseñan señales, solo gráficos y práctica: en el examen perdieron un 34%.',
+      '1h': 'Cada vela es una hora. Aquí no se enseñan señales, solo gráficos y práctica: no se han examinado y los datos llegan una vez al día.',
     }[iv];
     const g = groupsFor(iv);
     const btn = (m, tag, cls) => `<button class="mk ${cls}" data-id="${m.id}" aria-pressed="${!!source && source.id === m.id && source.iv === iv}">
@@ -69,10 +69,11 @@
     const block = (title, list, tag, cls) => list.length ? `<div class="group" style="--n:${list.length}"><h3>${title}</h3>
       <div class="mks">${list.map(m => btn(m, tag(m), cls(m))).join('')}</div></div>` : '';
     $('markets').innerHTML =
-      '<div class="groups">' + block('Hay entrada', g.now, m => `${m.dir > 0 ? '▲ Compra' : '▼ Venta'} · ${pct0(m.p)}`, m => m.dir > 0 ? 'buy' : 'sell')
-      + block('Sin entrada por ahora', g.wait, () => 'Esperar', () => '') + '</div>'
-      + (g.out.length ? `<details class="out" ${g.now.length + g.wait.length ? '' : 'open'}><summary>Descartados (${g.out.length}): aquí el modelo no funciona</summary>
-          <div class="mks">${g.out.map(m => btn(m, 'No usar', 'off')).join('')}</div></details>` : '');
+      iv !== '1d' ? '<div class="groups">' + block('Mercados para practicar', Signals.MARKETS.filter(m => summary && summary[iv] && summary[iv][m.id]), () => 'Ver y practicar', () => '') + '</div>'
+      : '<div class="groups">' + block('El modelo se inclina por…', g.now, m => `${m.dir > 0 ? '▲ Compra' : '▼ Venta'} · ${pct0(m.p)}`, () => '')
+      + block('No se inclina por nada', g.wait, () => 'Neutral', () => '') + '</div>'
+      + (iv === '1d' && g.out.length ? `<details class="out" ${g.now.length + g.wait.length ? '' : 'open'}><summary>No pasan ni el primer filtro (${g.out.length})</summary>
+          <div class="mks">${g.out.map(m => btn(m, 'Descartado', 'off')).join('')}</div></details>` : '');
     if (!summary) $('markets').innerHTML = '<p class="hint">No hay datos de mercado. Puedes usar los tuyos más abajo.</p>';
     if (source && g.out.some(m => m.id === source.id)) { const d = document.querySelector('.out'); if (d) d.open = true; }
   }
@@ -111,15 +112,15 @@
       // La prueba usa la misma salida que la recomendación
       const edges = s.options.filter(o => o.edge);
       const tp = s.best ? s.best.tp : edges.length ? edges[0].tp : 1.5;
-      $('pSl').value = Signals.SL; $('pTp').value = tp; $('pMax').value = Signals.MAX_BARS[interval]; $('pCost').value = mk.cost;
+      $('pSl').value = Signals.SL; $('pTp').value = tp; $('pMax').value = Signals.MAX_BARS[interval]; $('pCost').value = mk.cost; $('pFin').value = Signals.financing(mk.group) * 100;
       $('pTrain').value = 50; $('pFolds').value = 5;
       info('dataInfo', ''); info('runStatus', '');
 
       renderDecision({
-        kind: s.best ? 'enter' : edges.length ? 'wait' : 'avoid',
+        kind: interval !== '1d' ? 'study' : s.best ? 'enter' : edges.length ? 'wait' : 'avoid',
         o: s.best || edges[0], t: s.t, maxBars: Signals.MAX_BARS[interval],
       });
-      renderOptions(s);
+      if (interval === '1d') renderOptions(s);
       const test = runTest(my);
       if (scroll) $('decision').scrollIntoView();   // con la respuesta ya pintada, sin esperar a la prueba
       await test;
@@ -147,32 +148,35 @@
     $('decisionBody').replaceChildren(p);
   }
 
-  // ---------- 2. ¿Entro o no? ----------
+  // ---------- 2. Qué dice el modelo ----------
   let chart = null;
-  function renderDecision({ kind, o, t, maxBars, custom }) {
+  function renderDecision({ kind, o, t, maxBars }) {
     const d = priceDigits(), side = o && (o.dir > 0 ? 'compra' : 'venta');
     const price = v => v.toFixed(d).replace('.', ',');
     let html;
     if (kind === 'enter') {
       const gain = Math.abs(o.target - o.entry) / Math.abs(o.entry - o.stop);
-      html = `<div class="reco ${o.dir > 0 ? 'buy' : 'sell'}">
-        <div class="title">${o.dir > 0 ? '▲ Hay entrada: compra' : '▼ Hay entrada: venta'}</div>
-        <p>El modelo calcula un <strong>${pct0(o.p)}</strong> de probabilidad de ganar. Para entrar pide al menos un ${pct0(o.minProb)}, porque si acierta ganas ${num(gain, 1).replace(',0', '')} veces lo que arriesgas.</p>
+      html = `<div class="reco">
+        <div class="title">${o.dir > 0 ? '▲ El modelo se inclina por comprar' : '▼ El modelo se inclina por vender'}</div>
+        <p><strong>Es para practicar, no una recomendación de entrar.</strong> Calcula un ${pct0(o.p)} de probabilidad de ganar. El objetivo está a ${num(gain, 1).replace(',0', '')} veces la distancia del stop, pero muchas operaciones se cierran antes por tiempo y ganan menos.</p>
         <div class="levels">
-          <div><span>Entrada cerca de</span><strong>${price(o.entry)}</strong></div>
+          <div><span>Entrada teórica</span><strong>${price(o.entry)}</strong></div>
           <div class="l-bad"><span>Stop loss: corta la pérdida en</span><strong>${price(o.stop)}</strong></div>
           <div class="l-good"><span>Take profit: recoge la ganancia en</span><strong>${price(o.target)}</strong></div>
         </div>
         <p class="hint">Si pasan ${maxBars} velas sin tocar ninguno de los dos, cierra al precio que haya.</p></div>`;
     } else if (kind === 'wait') {
-      html = `<div class="reco"><div class="title">No, espera</div>
-        <p>Lo mejor que ve es una ${side} con un ${pct(o.p)} de probabilidad, y hace falta al menos un ${pct(o.minProb)}. Vuelve a mirar cuando cierre la próxima vela.</p></div>`;
+      html = `<div class="reco"><div class="title">El modelo no se inclina por nada</div>
+        <p>Lo mejor que ve es una ${side} con un ${pct(o.p)} de probabilidad, por debajo del ${pct(o.minProb)} que se le pide.</p></div>`;
+    } else if (kind === 'study') {
+      html = `<div class="reco"><div class="title">Aquí no hay señal</div>
+        <p>${source.iv === '4h' ? 'Las señales de 4 horas perdieron un 34% en el examen, en los 4 mercados que se pudieron probar.' : 'Las señales de 1 hora no se han examinado.'} Por eso no se enseñan. Puedes mirar el gráfico y practicar con el pasado más abajo.</p></div>`;
     } else {
-      html = `<div class="reco avoid"><div class="title">No uses el modelo aquí</div>
-        <p>En las pruebas con datos pasados no superó los mínimos que se le exigen, así que sus probabilidades no sirven para decidir en este mercado.</p></div>`;
+      html = `<div class="reco avoid"><div class="title">Descartado</div>
+        <p>Con datos pasados no superó ni el primer filtro, así que aquí no se enseña hacia dónde se inclina el modelo.</p></div>`;
     }
     const intraday = source.iv ? source.iv !== '1d' : new Date(t).getUTCHours() > 0;
-    html += `<p class="hint">Calculado con la vela del ${longDate(t, intraday)}. ${custom ? '' : 'El precio puede haberse movido desde entonces: compruébalo en tu plataforma antes de decidir. '}Es un cálculo estadístico, no una recomendación de inversión.</p>`;
+    html += `<p class="hint">Calculado con la vela del ${longDate(t, intraday)}. ${kind === 'enter' || kind === 'wait' ? 'Es un cálculo estadístico que no ha demostrado ganar dinero.' : ''}</p>`;
     $('decisionBody').innerHTML = html;
 
     show('decisionChart');
@@ -189,9 +193,9 @@
   function renderOptions(s) {
     const d = priceDigits();
     show('optionsBox');
-    $('optionsTable').innerHTML = `<tr><th>Dirección</th><th>Take profit</th><th>Probabilidad</th><th>Mínima</th><th>R esperado</th><th>Stop loss</th><th>Objetivo</th><th>Con ventaja</th></tr>`
+    $('optionsTable').innerHTML = `<tr><th>Dirección</th><th>Take profit</th><th>Probabilidad</th><th>Se le pide</th><th>Stop loss</th><th>Objetivo</th><th>Pasa el filtro</th></tr>`
       + s.options.map(x => `<tr class="${x === s.best ? 'best' : ''}"><td>${x.dir > 0 ? 'Compra' : 'Venta'}</td><td>${num(x.tp, 1)} ATR</td>
-        <td class="${x.p >= x.minProb ? 'good' : ''}">${pct(x.p)}</td><td>${pct(x.minProb)}</td><td>${signed(x.ev)}</td>
+        <td class="${x.p >= x.minProb ? 'good' : ''}">${pct(x.p)}</td><td>${pct(x.minProb)}</td>
         <td>${x.stop.toFixed(d)}</td><td>${x.target.toFixed(d)}</td><td class="wrap">${x.edge ? 'Sí' : `No: ${(x.stats.fails || []).join('; ')}`}</td></tr>`).join('');
   }
 
@@ -199,10 +203,11 @@
   function params() {
     return {
       sl: +$('pSl').value, tp: +$('pTp').value, maxBars: Math.round(+$('pMax').value),
-      cost: +$('pCost').value, trainPct: +$('pTrain').value / 100, folds: Math.round(+$('pFolds').value),
+      cost: +$('pCost').value, fin: +$('pFin').value / 100, trainPct: +$('pTrain').value / 100, folds: Math.round(+$('pFolds').value),
     };
   }
-  const breakEven = p => 1 / (1 + p.tp / p.sl);
+  const breakEven = p => 1 / (1 + p.tp / p.sl);   // solo si todas las ganadoras llegaran al objetivo
+  const netTrades = t => Backtest.withFinancing(result, bars, Backtest.selectTrades(result, t), result.params.fin);
   const minProb = p => (1 + Signals.MIN_EV) / (1 + p.tp / p.sl);   // igual que en el entrenamiento diario
 
   async function runTest(my) {
@@ -231,44 +236,53 @@
 
   let last = null;   // última selección de operaciones: { m, trades }
   function renderResults() {
-    const p = result.params, be = breakEven(p);
-    const trades = Backtest.selectTrades(result, thr);
-    const chk = Backtest.edgeCheck(result, trades), { m, base } = chk;
+    const p = result.params;
+    const chk = Backtest.edgeCheck(result, Backtest.selectTrades(result, thr)), { base } = chk;
+    const trades = netTrades(thr), m = Backtest.metrics(trades);
+    // Acierto necesario con lo que de verdad ganó y perdió cada operación, no con el objetivo teórico
+    const real = m.avgLoss / (m.avgWin + m.avgLoss), be = Number.isFinite(real) ? real : breakEven(p);
     last = { m, trades };
     $('thrVal').textContent = pct(thr);
 
     // Veredicto en lenguaje llano
     const per100 = v => Math.round(v * 100);
     const WHY = [
-      [/pocas operaciones/, `solo hizo ${m.n} operaciones, muy pocas para sacar conclusiones`],
-      [/gana lo suficiente/, m.avgR > 0 ? 'ganó demasiado poco' : 'perdió dinero'],
-      [/sin filtro/, 'acertó casi lo mismo que entrando al azar'],
+      [/pocas operaciones/, `solo hizo ${chk.m.n} operaciones, muy pocas para sacar conclusiones`],
+      [/gana lo suficiente/, chk.m.avgR > 0 ? 'ganó demasiado poco' : 'perdió dinero'],
+      [/sin filtro/, 'acertó casi lo mismo que entrando sin elegir'],
       [/no ordenan bien/, 'no distingue las entradas buenas de las malas'],
       [/tramos positivos/, chk.positiveBlocks ? `solo ganó en ${chk.positiveBlocks} de los 4 periodos probados` : 'no ganó en ninguno de los 4 periodos probados'],
     ];
     const reasons = chk.fails.map(f => (WHY.find(([re]) => re.test(f)) || [0, f])[1]);
-    $('trustBody').innerHTML = m.n ? `<div class="reco ${chk.edge ? 'ok' : 'avoid'}">
-        <div class="title">${chk.edge ? 'Pasó la prueba' : 'No pasó la prueba'}</div>
+    const EXAM = {
+      '1d': 'Con precios barajados, sin ningún patrón, un 15% de los casos también pasa este filtro. Al repetir el proceso eligiendo los mercados antes de saber el resultado, las señales diarias prometían ganar 15 € por cada 100 € arriesgados y dieron 4 €.',
+      '4h': 'Al repetir el proceso eligiendo antes de saber el resultado, las señales de 4 horas prometían ganar 20 € por cada 100 € arriesgados y perdieron 8 €.',
+    }[source.iv] || '';
+    $('trustBody').innerHTML = m.n ? `<div class="reco ${chk.edge ? '' : 'avoid'}">
+        <div class="title">${chk.edge ? 'Aquí salió bien, pero no basta para fiarse' : 'No, aquí ni siquiera salió bien'}</div>
         <p>${chk.edge
-          ? `En ${m.n} operaciones acertó ${num(chk.lift * 100, 0)} más de cada 100 que entrando al azar, y ganó en ${chk.positiveBlocks} de los 4 periodos probados. Que funcionara antes no asegura que siga funcionando.`
-          : `Motivo: ${reasons.join('; ')}. Mejor no operar con esto.`}</p></div>
+          ? `Se probaron muchas combinaciones y se destacan las que mejor salieron, así que parte de este resultado puede ser suerte. ${EXAM}`
+          : `Motivo: ${reasons.join('; ')}.`}</p></div>
       <div class="bars">
-        ${[['El modelo acertó', m.winRate, m.winRate > be ? 'good' : 'bad'], ['Entrando al azar', base.winRate, ''], ['Hace falta para no perder', be, 'need']]
+        ${[['El modelo acertó', m.winRate, m.winRate > be ? 'good' : 'bad'], ['Entrando siempre, sin elegir', base.winRate, ''], ['Hace falta para no perder', be, 'need']]
           .map(([k, v, c]) => `<div class="bar"><span>${k}</span><div><i class="${c}" style="width:${(v * 100).toFixed(1)}%"></i></div><strong>${per100(v)} de cada 100</strong></div>`).join('')}
-      </div>` : '<div class="reco avoid"><div class="title">Sin operaciones</div><p>Con esta probabilidad mínima el modelo no habría entrado nunca.</p></div>';
+      </div>
+      <p class="hint">Al acertar ganó de media ${num(m.avgWin, 1)} veces lo arriesgado, aunque el objetivo estaba a ${num(p.tp / p.sl, 1).replace(',0', '')}. Al fallar perdió ${num(m.avgLoss, 1)}.</p>` : '<div class="reco avoid"><div class="title">Sin operaciones</div><p>Con esta probabilidad mínima el modelo no habría entrado nunca.</p></div>';
 
     const cls = (v, ref) => !Number.isFinite(v) ? '' : v > ref ? 'good' : 'bad';
     $('stats').innerHTML = [
       ['Operaciones', m.n, ''],
       ['Aciertos', pct(m.winRate), cls(m.winRate, be)],
-      ['Aciertos al azar', pct(base.winRate), ''],
+      ['Aciertos sin elegir', pct(base.winRate), ''],
       ['Mínimo para no perder', pct(be), ''],
+      ['Ganancia media al acertar', num(m.avgWin) + ' R', ''],
+      ['Pérdida media al fallar', num(m.avgLoss) + ' R', ''],
       ['Resultado medio', signed(m.avgR) + ' R', cls(m.avgR, 0)],
       ['Resultado total', signed(m.totalR, 1) + ' R', cls(m.totalR, 0)],
       ['Profit factor', num(m.pf), cls(m.pf, 1)],
       ['Caída máxima', num(m.maxDD, 1) + ' R', ''],
     ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
-    $('verdict').textContent = `Profit factor: lo ganado entre lo perdido; por encima de 1 se gana. AUC: ${num(chk.auc, 3)}; con 0,5 el modelo no distingue nada.${chk.fails.length ? ` No cumple: ${chk.fails.join('; ')}.` : ' Cumple todos los criterios de ventaja.'}`;
+    $('verdict').textContent = `Profit factor: lo ganado entre lo perdido; por encima de 1 se gana. AUC: ${num(chk.auc, 3)}; con 0,5 el modelo no distingue nada.${chk.fails.length ? ` No pasa el filtro: ${chk.fails.join('; ')}.` : ' Pasa el filtro inicial, que no demuestra que gane dinero.'}`;
 
     renderMoney();
     renderThresholdTable(base);
@@ -289,12 +303,12 @@
   function renderThresholdTable(base) {
     const rows = [], from = Math.max(0.2, Math.floor((breakEven(result.params) - 0.1) * 40) / 40);
     for (let t = from; t <= from + 0.351; t += 0.025) {
-      const m = Backtest.metrics(Backtest.selectTrades(result, t));
+      const m = Backtest.metrics(netTrades(t));
       rows.push(`<tr class="${Math.abs(t - thr) < 0.0125 ? 'current' : ''}"><td>${pct(t)}</td><td>${m.n}</td>
         <td>${pct(m.winRate)}</td><td>${signed(m.avgR)}</td><td>${signed(m.totalR, 1)}</td><td>${num(m.pf)}</td></tr>`);
     }
     $('thrTable').innerHTML = `<tr><th>Probabilidad mínima</th><th>Operaciones</th><th>Aciertos</th><th>R medio</th><th>R total</th><th>Profit factor</th></tr>${rows.join('')}`
-      + `<tr><td colspan="6" class="hint wrap">No elijas la fila que mejor salió: sería ajustarse al pasado y en real irá peor. Al azar acertó un ${pct(base.winRate)} en ${base.n} entradas posibles.</td></tr>`;
+      + `<tr><td colspan="6" class="hint wrap">No elijas la fila que mejor salió: sería ajustarse al pasado y en real irá peor. Entrando siempre acertó un ${pct(base.winRate)} en ${base.n} entradas posibles.</td></tr>`;
   }
 
   function renderCalibration() {
@@ -387,11 +401,14 @@
     try { setData(await Data.fetchTwelveData(symbol, $('apiInterval').value, key), `${symbol}, ${$('apiInterval').selectedOptions[0].text}`); }
     catch (err) { info('dataInfo', 'Error: ' + err.message, true); }
   });
-  $('demoLoad').addEventListener('click', () => setData(Data.synthetic(), 'Ejemplo inventado'));
+  $('demoLoad').addEventListener('click', () => {
+    $('pCost').value = 0.0001; $('pFin').value = 1; $('pMax').value = 24;   // precios parecidos al EUR/USD de 1 hora
+    setData(Data.synthetic(), 'Ejemplo inventado');
+  });
 
   $('runBtn').addEventListener('click', async () => {
     const p = params();
-    if (!(p.sl > 0 && p.tp > 0 && p.cost >= 0 && p.maxBars >= 2 && p.trainPct >= 0.2 && p.trainPct <= 0.9 && p.folds >= 1)) {
+    if (!(p.sl > 0 && p.tp > 0 && p.cost >= 0 && p.fin >= 0 && p.maxBars >= 2 && p.trainPct >= 0.2 && p.trainPct <= 0.9 && p.folds >= 1)) {
       return info('runStatus', 'Revisa los ajustes: hay algún valor vacío o fuera de rango.', true);
     }
     const my = ++job;
@@ -403,12 +420,12 @@
       if (my !== job) return;
       const s = result.current;
       if (!s) throw new Error('no hay datos suficientes para la última vela.');
-      const chk = Backtest.edgeCheck(result, last.trades);
+      const chk = Backtest.edgeCheck(result, Backtest.selectTrades(result, thr));
       const dir = s.pL >= s.pS ? 1 : -1, prob = Math.max(s.pL, s.pS), entry = bars[s.idx].c + dir * p.cost;
       const o = { dir, p: prob, minProb: minProb(p), entry, stop: entry - dir * p.sl * s.atr, target: entry + dir * p.tp * s.atr };
-      renderDecision({ kind: !chk.edge ? 'avoid' : prob >= o.minProb ? 'enter' : 'wait', o, t: bars[s.idx].t, maxBars: p.maxBars, custom: true });
+      renderDecision({ kind: !chk.edge ? 'avoid' : prob >= o.minProb ? 'enter' : 'wait', o, t: bars[s.idx].t, maxBars: p.maxBars });
       const sk = result.skipped.length ? ' Alguna parte de la prueba no tenía datos suficientes para aprender.' : '';
-      info('runStatus', `Listo. El resultado está arriba, en "¿Entro o no?".${sk}`);
+      info('runStatus', `Listo. El resultado está arriba, en "Qué dice el modelo".${sk}`);
       $('decision').scrollIntoView();
     } catch (err) {
       if (my === job) { fail(err); info('runStatus', 'Error: ' + err.message, true); }

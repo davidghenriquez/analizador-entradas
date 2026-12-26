@@ -80,6 +80,17 @@ const Backtest = (() => {
     return trades;
   }
 
+  // Descuenta lo que cuesta mantener cada operación de un día para otro (interés anual, p. ej. 0,03).
+  // El filtro de ventaja se calcula sin este coste; los resultados que se enseñan, con él.
+  function withFinancing(res, bars, trades, annual) {
+    const day = t => Math.floor(t / 864e5);
+    return trades.map(t => {
+      const nights = day(bars[t.exitIdx].t) - day(bars[t.entryIdx].t);
+      if (!(nights > 0) || !(annual > 0)) return t;
+      return { ...t, r: t.r - nights * t.entry * annual / 365 / (res.params.sl * res.prep.feats.atr[t.signalIdx]) };
+    });
+  }
+
   function metrics(trades) {
     let wins = 0, sumR = 0, gross = 0, loss = 0, eq = 0, peak = 0, maxDD = 0;
     const equity = [0];
@@ -93,6 +104,7 @@ const Backtest = (() => {
     const n = trades.length;
     return {
       n, wins, winRate: n ? wins / n : NaN, avgR: n ? sumR / n : NaN, totalR: sumR,
+      avgWin: wins ? gross / wins : NaN, avgLoss: n > wins ? loss / (n - wins) : NaN,
       pf: loss > 0 ? gross / loss : (gross > 0 ? Infinity : NaN), maxDD, equity,
     };
   }
@@ -173,7 +185,7 @@ const Backtest = (() => {
     return { edge: fails.length === 0, fails, m, base, auc: a, lift, blocks: bl, positiveBlocks: positive };
   }
 
-  return { run, selectTrades, metrics, baseline, calibration, auc, blocks, edgeCheck };
+  return { run, selectTrades, withFinancing, metrics, baseline, calibration, auc, blocks, edgeCheck };
 })();
 
 globalThis.Backtest = Backtest;

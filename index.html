@@ -4,16 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Analizador de Entradas</title>
-  <meta name="description" content="Mira en qué mercados de Forex e índices hay entrada, con qué probabilidad y dónde poner la salida, y comprueba si el modelo acertó en el pasado.">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <meta name="description" content="Aprende y practica trading con datos del pasado en Forex, índices y oro. Las señales del modelo no han demostrado ganar dinero.">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 <header>
   <h1>Analizador de Entradas</h1>
-  <p class="sub">Elige un mercado y mira si hay entrada, dónde salir y si el modelo es de fiar.</p>
+  <p class="sub">Aprende y practica con datos reales del pasado, sin arriesgar dinero.</p>
 </header>
 
 <main>
+  <section class="card" id="aviso">
+    <h2>Estas señales no han demostrado ganar dinero</h2>
+    <p>Las pusimos a prueba como lo haría un inversor exigente: repetimos el proceso mes a mes en el pasado, sin mirar el futuro. No aprobaron. <strong>Úsalas para aprender y practicar, no para operar con dinero real.</strong></p>
+    <details>
+      <summary>Ver el resultado del examen</summary>
+      <div class="table-wrap"><table>
+        <tr><th>Con costes incluidos</th><th>Diario<br>2014 a 2025</th><th>4 horas<br>2016 a 2025</th><th>Mínimo exigido</th></tr>
+        <tr><td>Ganado por cada euro perdido</td><td class="bad">1,05 €</td><td class="bad">0,90 €</td><td>1,20 €</td></tr>
+        <tr><td>Peor racha de la cuenta</td><td class="bad">−23%</td><td class="bad">−37%</td><td>menos del 15%</td></tr>
+        <tr><td>Probabilidad de acabar ganando</td><td class="bad">73%</td><td class="bad">4%</td><td>90%</td></tr>
+        <tr><td>Trimestres ganadores</td><td class="bad">56%</td><td class="bad">38%</td><td>60%</td></tr>
+        <tr><td>Resultado total</td><td>+19%</td><td class="bad">−34%</td><td>sin mínimo</td></tr>
+      </table></div>
+      <p class="hint">Comprar siempre en los mismos momentos habría dado más que seguir la señal diaria. Examen del 26 de diciembre de 2026, arriesgando el 0,5% de la cuenta por operación: 17 mercados en diario y 4 a 4 horas. Las señales de 1 hora no se han examinado.</p>
+    </details>
+  </section>
+
   <section class="card" id="pick">
     <h2>¿Qué mercado quieres mirar?</h2>
     <div class="seg" id="ivSeg" role="group" aria-label="Duración de cada vela">
@@ -26,14 +43,14 @@
   </section>
 
   <section class="card hidden" id="decision">
-    <h2>¿Entro o no? <span class="which" data-which></span></h2>
+    <h2>Qué dice el modelo <span class="which" data-which></span></h2>
     <div id="decisionBody" aria-live="polite"></div>
     <div id="decisionChart" class="chart"></div>
   </section>
 
   <section class="card hidden" id="trust">
     <h2>¿Me puedo fiar? <span class="which" data-which></span></h2>
-    <p class="hint">Prueba con datos pasados que el modelo no había visto al aprender.</p>
+    <p class="hint">Así habría ido en el pasado, con todos los costes, incluido mantener las operaciones por la noche.</p>
     <div id="trustBody"></div>
     <div class="trust-money">
     <label class="risk">Si arriesgas en cada operación
@@ -73,11 +90,12 @@
     <summary>¿Qué significa cada palabra?</summary>
     <dl>
       <dt>Compra y venta</dt><dd>Con una compra ganas si el precio sube. Con una venta ganas si baja.</dd>
-      <dt>Stop loss</dt><dd>El precio al que cierras perdiendo, para que la pérdida no vaya a más.</dd>
+      <dt>Stop loss</dt><dd>El precio al que cierras perdiendo, para limitar la pérdida. Si el precio salta de golpe puedes perder más: en el examen pasó en 1 de cada 9 stops.</dd>
       <dt>Take profit</dt><dd>El precio al que cierras ganando.</dd>
-      <dt>Probabilidad</dt><dd>Cuántas de cada 100 entradas parecidas calcula el modelo que acabarían ganando. Un 45% puede bastar si cada acierto gana más de lo que pierde cada fallo.</dd>
-      <dt>Mínimo para entrar</dt><dd>La probabilidad que se exige antes de entrar. Depende de lo lejos que esté el take profit.</dd>
-      <dt>Con ventaja</dt><dd>En las pruebas con datos no vistos el modelo ganó, acertó más que entrando al azar y lo hizo de forma estable. No asegura que siga pasando.</dd>
+      <dt>Probabilidad</dt><dd>Cuántas de cada 100 entradas parecidas calcula el modelo que acabarían ganando. Ganar más veces no basta: también cuenta cuánto se gana y cuánto se pierde en cada una.</dd>
+      <dt>Hace falta para no perder</dt><dd>Cuántas veces hay que acertar para quedarse a cero, según lo que de verdad ganó y perdió cada operación en la prueba.</dd>
+      <dt>Pasar el filtro</dt><dd>En el pasado salió bien y de forma más o menos estable. No demuestra que gane dinero: algunos mercados lo pasan por suerte.</dd>
+      <dt>Coste nocturno</dt><dd>Lo que cobra el bróker por mantener una operación de un día para otro. Aquí se calcula un 1% al año en divisas y un 3% en el resto; en tu bróker puede ser distinto.</dd>
       <dt>Vela</dt><dd>El resumen del precio en un periodo: dónde abrió, dónde cerró, el máximo y el mínimo.</dd>
       <dt>R</dt><dd>Lo que arriesgas en una operación. Si arriesgas 10 €, ganar 2 R son 20 €.</dd>
       <dt>ATR</dt><dd>Lo que se mueve el mercado de media en una vela. Se usa para poner el stop loss y el take profit a una distancia lógica.</dd>
@@ -90,7 +108,7 @@
     <label class="thr">Probabilidad mínima para entrar: <strong id="thrVal"></strong>
       <input id="thr" type="range" min="0.20" max="0.80" step="0.01" value="0.44">
     </label>
-    <p class="hint">Al moverla cambian la prueba y la práctica con el pasado. La recomendación de arriba no cambia.</p>
+    <p class="hint">Al moverla cambian la prueba y la práctica con el pasado. Lo que dice el modelo arriba no cambia.</p>
     <div class="stats" id="stats"></div>
     <p class="hint" id="verdict"></p>
 
@@ -160,6 +178,7 @@
       <label>Take profit (veces el ATR) <input id="pTp" type="number" step="0.1" min="0.2" value="1.5"></label>
       <label>Cerrar como tarde tras (velas) <input id="pMax" type="number" step="1" min="2" value="24"></label>
       <label>Coste por operación (en precio) <input id="pCost" type="number" step="any" min="0" value="0.0001"></label>
+      <label>Coste nocturno (% al año) <input id="pFin" type="number" step="0.5" min="0" value="3"></label>
       <label>Parte para aprender (%) <input id="pTrain" type="number" step="5" min="20" max="90" value="50"></label>
       <label>Veces que reaprende <input id="pFolds" type="number" step="1" min="1" max="20" value="5"></label>
     </div>
@@ -173,13 +192,13 @@
 </footer>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/indicators.js?v=12"></script>
-<script src="js/model.js?v=12"></script>
-<script src="js/backtest.js?v=12"></script>
-<script src="js/data.js?v=12"></script>
-<script src="js/signals.js?v=12"></script>
-<script src="js/chart.js?v=12"></script>
-<script src="js/replay.js?v=12"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/indicators.js?v=13"></script>
+<script src="js/model.js?v=13"></script>
+<script src="js/backtest.js?v=13"></script>
+<script src="js/data.js?v=13"></script>
+<script src="js/signals.js?v=13"></script>
+<script src="js/chart.js?v=13"></script>
+<script src="js/replay.js?v=13"></script>
+<script src="js/app.js?v=13"></script>
 </body>
 </html>

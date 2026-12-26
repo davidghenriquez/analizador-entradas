@@ -21,6 +21,8 @@ const Signals = (() => {
     { id: 'eurostoxx50', name: 'Euro Stoxx 50', yahoo: '^STOXX50E', group: 'Índices', cost: 2 },
     { id: 'nikkei', name: 'Nikkei 225', yahoo: '^N225', group: 'Índices', cost: 10 },
   ];
+  // Coste anual aproximado de mantener una operación por la noche
+  const financing = group => group === 'Forex' ? 0.01 : 0.03;
   const INTERVALS = ['1h', '4h', '1d'];
   const INTERVAL_MS = { '1h': 3600e3, '4h': 4 * 3600e3, '1d': 86400e3 };
   const MAX_BARS = { '1h': 24, '4h': 18, '1d': 10 };
@@ -79,7 +81,7 @@ const Signals = (() => {
 
   const digits = price => price < 10 ? 5 : price < 1000 ? 3 : 1;
 
-  return { MARKETS, INTERVALS, INTERVAL_MS, MAX_BARS, SL, EXITS, MIN_EV, ev, minProb, aggregate, closedBars, evaluate, digits };
+  return { MARKETS, financing, INTERVALS, INTERVAL_MS, MAX_BARS, SL, EXITS, MIN_EV, ev, minProb, aggregate, closedBars, evaluate, digits };
 })();
 
 globalThis.Signals = Signals;
