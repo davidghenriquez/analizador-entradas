@@ -16,7 +16,7 @@ Abre la versión publicada en GitHub Pages, o la carpeta con cualquier servidor 
 
 1. **¿Qué mercado quieres mirar?** En diario salen agrupados según hacia dónde se inclina el modelo. En 4 horas y 1 hora solo hay gráficos y práctica, sin señales.
 2. **Qué dice el modelo.** Hacia dónde se inclina con la última vela guardada. Sirve para practicar, no es una recomendación.
-3. **¿Me puedo fiar?** Cómo habría ido en el pasado y por qué no basta para fiarse.
+3. **¿Me puedo fiar?** Cómo habría ido en el pasado, en cuánto tiempo, y por qué no basta para fiarse. Incluye un simulador: escribes con cuánto dinero empiezas y ves cómo sube o baja con cada operación.
 4. **Practica con el pasado.** Las operaciones una a una, sin saber cómo acaban.
 
 Los números completos, los datos propios y los ajustes están plegados al final.

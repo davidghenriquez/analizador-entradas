@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Analizador de Entradas</title>
   <meta name="description" content="Aprende y practica trading con datos del pasado en Forex, índices y oro. Las señales del modelo no han demostrado ganar dinero.">
-  <link rel="stylesheet" href="styles.css?v=13">
+  <link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
 <header>
@@ -57,8 +57,23 @@
       <span><input id="risk" type="number" inputmode="decimal" min="1" step="1" value="10"> €</span>
     </label>
     <div class="money" id="money"></div>
-    <canvas id="equity" role="img" aria-label="Evolución del resultado operación a operación"></canvas>
-    <p class="hint">Cómo habría ido tu dinero, operación a operación.</p>
+    <p class="period" id="period"></p>
+    <canvas id="equity" role="img" aria-label="Ganancia o pérdida acumulada, por fechas"></canvas>
+    <p class="hint">Ganancia o pérdida acumulada, por fechas.</p>
+    </div>
+    <div id="sim">
+      <h3>Simula tu dinero</h3>
+      <label class="risk">Empiezo con
+        <span><input id="capital" type="number" inputmode="decimal" min="1" step="100" value="1000"> €</span>
+      </label>
+      <p id="simText" aria-live="polite"></p>
+      <div id="simBody">
+        <div class="money" id="simMoney"></div>
+        <p class="readout" id="simRead" aria-live="polite"></p>
+        <canvas id="simChart" tabindex="0" role="img" aria-label="Saldo de la cuenta y resultado de cada operación, por fechas. Con las flechas izquierda y derecha se recorre operación a operación."></canvas>
+        <p class="hint">Arriba, tu saldo. Abajo, cada operación: barra hacia arriba si entra dinero y hacia abajo si se va. Es una simulación con el pasado, no una previsión.</p>
+        <details><summary>Ver año a año</summary><div class="table-wrap"><table id="simYears"></table></div></details>
+      </div>
     </div>
   </section>
 
@@ -192,13 +207,13 @@
 </footer>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/indicators.js?v=13"></script>
-<script src="js/model.js?v=13"></script>
-<script src="js/backtest.js?v=13"></script>
-<script src="js/data.js?v=13"></script>
-<script src="js/signals.js?v=13"></script>
-<script src="js/chart.js?v=13"></script>
-<script src="js/replay.js?v=13"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/indicators.js?v=14"></script>
+<script src="js/model.js?v=14"></script>
+<script src="js/backtest.js?v=14"></script>
+<script src="js/data.js?v=14"></script>
+<script src="js/signals.js?v=14"></script>
+<script src="js/chart.js?v=14"></script>
+<script src="js/replay.js?v=14"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>

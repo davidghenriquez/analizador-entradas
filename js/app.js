@@ -233,6 +233,8 @@
   $('thr').addEventListener('input', () => { if (result) { thr = +$('thr').value; renderResults(); } });
   $('risk').value = store.get('risk') || 10;
   $('risk').addEventListener('input', () => { store.set('risk', $('risk').value); if (result) renderMoney(); });
+  $('capital').value = store.get('capital') || 1000;
+  $('capital').addEventListener('input', () => { store.set('capital', $('capital').value); if (result) renderSim(); });
 
   let last = null;   // última selección de operaciones: { m, trades }
   function renderResults() {
@@ -297,8 +299,116 @@
       ['Peor racha', euros(-m.maxDD * risk), ''],
       ['Operaciones', m.n, ''],
     ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
-    drawEquity(m.equity.map(v => v * risk));
+    renderPeriod();
+    drawEquity(risk);
+    renderSim();
   }
+
+  // ---------- Periodo y simulador ----------
+  const DAY = 864e5;
+  const plural = (n, one, many) => `${n.toLocaleString('es-ES')} ${n === 1 ? one : many}`;
+  const money = v => Math.abs(v).toLocaleString('es-ES', Math.abs(v) < 100 && Math.abs(v - Math.round(v)) > 0.004 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }) + ' €';
+  const delta = v => (v > 0 ? '+' : v < 0 ? '−' : '') + money(v);
+  const monthYear = t => new Date(t).toLocaleDateString('es-ES', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  const shortDate = t => new Date(t).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const lasted = ms => {
+    const months = Math.max(1, Math.round(ms / DAY / 30.44)), y = Math.floor(months / 12), r = months % 12;
+    return [y && plural(y, 'año', 'años'), r && plural(r, 'mes', 'meses')].filter(Boolean).join(' y ');
+  };
+
+  // Tramo que de verdad se probó: desde la primera vela con predicción. Sin fechas (algunos CSV) se usa el orden.
+  function period() {
+    const from = result.probL.findIndex(Number.isFinite), dated = Number.isFinite(bars[0].t);
+    const at = i => dated ? bars[i].t : i;
+    return { dated, at, t0: at(Math.max(0, from)), t1: at(bars.length - 1) };
+  }
+
+  function renderPeriod() {
+    const { trades } = last, { dated, t0, t1 } = period();
+    if (!dated || !trades.length) { $('period').textContent = ''; return; }
+    const ms = t1 - t0, perYear = trades.length / (ms / DAY / 365.25);
+    const hold = trades.reduce((s, t) => s + bars[t.exitIdx].t - bars[t.entryIdx].t, 0) / trades.length;
+    const holdText = hold >= 1.5 * DAY ? `${Math.round(hold / DAY)} días` : plural(Math.max(1, Math.round(hold / 36e5)), 'hora', 'horas');
+    $('period').innerHTML = `<strong>De ${monthYear(t0)} a ${monthYear(t1)}: ${lasted(ms)}.</strong> ${ms > 365 * DAY ? `Fueron unas ${Math.round(perYear)} operaciones al año` : `Fueron ${plural(trades.length, 'operación', 'operaciones')}`} y cada una duró de media ${holdText}.`;
+  }
+
+  let sim = null, simSel = -1;   // cuenta simulada y operación señalada
+  function renderSim() {
+    const cap = +$('capital').value, risk = +$('risk').value, { trades } = last, p = period();
+    sim = null; simSel = -1;
+    const problem = !(cap > 0) ? 'Escribe con cuánto dinero empezarías.' : !(risk > 0) ? 'Escribe arriba cuánto arriesgas en cada operación.'
+      : risk > cap ? `Arriba pone que arriesgas ${money(risk)} en cada operación, más de lo que tienes. Baja esa cantidad o empieza con más.` : !trades.length ? 'No hay operaciones que simular.' : '';
+    show('simBody', !problem);
+    if (problem) { $('simText').textContent = problem; return; }
+
+    // Los mismos euros en cada operación. Si el saldo ya no los cubre, se para.
+    const rows = []; let bal = cap, low = { bal: cap, t: p.t0 }, stop = null;
+    for (const t of trades) {
+      if (bal < risk) { stop = t; break; }
+      const before = bal, x = p.at(t.exitIdx);
+      bal = Math.max(0, bal + t.r * risk);
+      rows.push({ trade: t, x, gain: bal - before, bal });
+      if (bal < low.bal) low = { bal, t: x };
+    }
+    sim = { rows, cap, ...p };
+    const total = bal - cap, years = p.dated ? (p.t1 - p.t0) / DAY / 365.25 : 0;
+    const yearly = years >= 1 && !stop && bal > 0 ? (bal / cap) ** (1 / years) - 1 : NaN;
+    const part = 100 * risk / cap;
+    $('simText').innerHTML = `Arriesgas ${money(risk)} en cada operación, un ${num(part, part < 10 ? 1 : 0).replace(',0', '')}% de lo que pones. Lo cambias en la casilla de arriba.`
+      + (part > 2 && !stop ? ' <strong class="bad">Es mucho riesgo: aquí salió así, pero con otra racha podrías quedarte sin nada.</strong>' : '')
+      + (stop ? ` <strong class="bad">El dinero se acaba${p.dated ? ` en ${monthYear(rows.at(-1).x)}` : ''}: quedan ${money(bal)} y ya no cubren otra operación.</strong>` : '');
+    const pc = v => (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v) * 100, 1) + '%';
+    $('simMoney').innerHTML = [
+      ['Acabas con', money(bal), total > 0 ? 'good' : total < 0 ? 'bad' : ''],
+      ['Ganas o pierdes', `${delta(total)} (${pc(total / cap)})`, total > 0 ? 'good' : total < 0 ? 'bad' : ''],
+      ...(Number.isFinite(yearly) ? [['Equivale al año a', pc(yearly), '']] : []),
+      ['Lo más bajo que estuvo', money(low.bal) + (p.dated && low.bal < cap ? `<small>${monthYear(low.t)}</small>` : ''), ''],
+    ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
+
+    renderSimYears();
+    readSim();
+    drawSim();
+  }
+
+  function renderSimYears() {
+    const el = $('simYears'), { rows, cap, dated } = sim;
+    el.closest('details').classList.toggle('hidden', !dated);
+    if (!dated) return;
+    const by = new Map();
+    for (let y = new Date(rows[0].x).getUTCFullYear(); y <= new Date(rows.at(-1).x).getUTCFullYear(); y++) by.set(y, { n: 0, won: 0, came: 0, went: 0 });
+    for (const r of rows) { const y = by.get(new Date(r.x).getUTCFullYear()); y.n++; if (r.gain > 0) { y.won++; y.came += r.gain; } else y.went += r.gain; }
+    // Sin céntimos salvo que las cantidades sean pequeñas
+    const small = +$('risk').value < 5, signedEur = v => small ? delta(v) : euros(Math.round(v)), plain = v => signedEur(v).replace(/^[+−]/, '');
+    let bal = cap;
+    el.innerHTML = '<tr><th>Año</th><th>Operaciones</th><th>Ganadas</th><th>Entró</th><th>Se fue</th><th>Resultado</th><th>Saldo al cerrar</th></tr>'
+      + [...by].map(([y, v]) => { const d = v.came + v.went; bal += d; return `<tr><td>${y}</td><td>${v.n}</td><td>${v.won}</td><td>${signedEur(v.came)}</td><td>${signedEur(v.went)}</td><td class="${d > 0 ? 'good' : d < 0 ? 'bad' : ''}">${signedEur(d)}</td><td>${plain(bal)}</td></tr>`; }).join('');
+  }
+
+  function readSim() {
+    const r = sim.rows[simSel];
+    $('simRead').innerHTML = r ? `<strong>Operación ${simSel + 1}</strong>${sim.dated ? `, ${shortDate(bars[r.trade.entryIdx].t)} a ${shortDate(r.x)}` : ''}: ${r.trade.dir > 0 ? 'compra' : 'venta'}, <strong class="${r.gain > 0 ? 'good' : 'bad'}">${delta(r.gain)}</strong>. Saldo: <strong>${money(r.bal)}</strong>`
+      : 'Pasa el ratón o toca el gráfico para ver cada operación.';
+  }
+  function selectSim(i) {
+    if (!sim) return;
+    i = Math.max(-1, Math.min(sim.rows.length - 1, i));
+    if (i === simSel) return;
+    simSel = i; readSim(); drawSim();
+  }
+  const pickSim = e => {
+    if (!sim || !sim.scale) return;
+    const px = e.clientX - $('simChart').getBoundingClientRect().left;
+    let best = 0;
+    sim.rows.forEach((r, i) => { if (Math.abs(sim.scale(r.x) - px) < Math.abs(sim.scale(sim.rows[best].x) - px)) best = i; });
+    selectSim(best);
+  };
+  $('simChart').addEventListener('pointermove', pickSim);
+  $('simChart').addEventListener('pointerdown', pickSim);
+  $('simChart').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') selectSim(-1); });
+  $('simChart').addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (d) { e.preventDefault(); selectSim(Math.max(0, simSel + d)); }
+  });
 
   function renderThresholdTable(base) {
     const rows = [], from = Math.max(0.2, Math.floor((breakEven(result.params) - 0.1) * 40) / 40);
@@ -335,36 +445,109 @@
         <td>${WHY[t.reason] || t.reason}</td><td class="${t.r > 0 ? 'good' : 'bad'}">${signed(t.r)}</td></tr>`).join('') || '<tr><td colspan="7">Sin operaciones.</td></tr>');
   }
 
-  function drawEquity(eq) {
-    const cv = $('equity'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-    if (!w) return;
+  // Lienzo nítido y colores del tema
+  function canvas(id) {
+    const cv = $(id), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (!w) return null;
     cv.width = w * dpr; cv.height = h * dpr;
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d'), css = getComputedStyle(document.documentElement);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
-    ctx.clearRect(0, 0, w, h);
     ctx.font = '12px system-ui, sans-serif';
-    ctx.fillStyle = col('--muted');
-    if (eq.length < 2) { ctx.fillText('Sin operaciones', 12, 20); return; }
-    const pad = { l: 62, r: 10, t: 12, b: 22 };
-    const min = Math.min(0, ...eq), max = Math.max(0, ...eq), span = max - min || 1;
-    const x = i => pad.l + (i / (eq.length - 1)) * (w - pad.l - pad.r);
-    const y = v => pad.t + (1 - (v - min) / span) * (h - pad.t - pad.b);
-    ctx.strokeStyle = col('--grid'); ctx.lineWidth = 1;
-    for (let k = 0; k <= 4; k++) {
-      const v = min + (span * k) / 4, yy = Math.round(y(v)) + 0.5;
+    return { ctx, w, h, col: n => css.getPropertyValue(n).trim() };
+  }
+  // Marcas en números redondos
+  function ticks(min, max, count) {
+    const raw = (max - min || 1) / count, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find(k => k * mag >= raw) * mag;
+    const out = [];
+    for (let k = Math.ceil(min / step - 1e-9); k * step <= max + step * 1e-9; k++) out.push(k * step);
+    return out;
+  }
+  function yAxis({ ctx, w, col }, pad, y, vals, label) {
+    ctx.strokeStyle = col('--grid'); ctx.fillStyle = col('--muted'); ctx.lineWidth = 1; ctx.textAlign = 'right';
+    for (const v of vals) {
+      const yy = Math.round(y(v)) + 0.5;
       ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(w - pad.r, yy); ctx.stroke();
-      ctx.fillText(euros(Math.round(v)), 6, yy + 4);
+      ctx.fillText(label(v), pad.l - 8, yy + 4);
     }
+    ctx.textAlign = 'left';
+  }
+  // Años; en periodos cortos, meses
+  function xAxis({ ctx, w, h, col }, pad, x, { dated, t0, t1 }) {
+    ctx.fillStyle = col('--muted');
+    if (!dated) { ctx.fillText('Primera operación', pad.l, h - 5); ctx.textAlign = 'right'; ctx.fillText('Última', w - pad.r, h - 5); ctx.textAlign = 'left'; return; }
+    const short = t1 - t0 < 3 * 365 * DAY, d0 = new Date(t0), marks = [];
+    for (let k = 1; ; k++) {
+      const t = short ? Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + k, 1) : Date.UTC(d0.getUTCFullYear() + k, 0, 1);
+      if (t > t1) break;
+      marks.push(t);
+    }
+    const every = Math.max(1, Math.ceil((short ? 62 : 44) * marks.length / (w - pad.l - pad.r)));
+    ctx.textAlign = 'center'; ctx.strokeStyle = col('--border');
+    marks.forEach((t, i) => {
+      if (i % every) return;
+      const xx = Math.round(x(t)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(xx, h - pad.b); ctx.lineTo(xx, h - pad.b + 5); ctx.stroke();
+      const s = short ? new Date(t).toLocaleDateString('es-ES', { timeZone: 'UTC', month: 'short', year: '2-digit' }) : String(new Date(t).getUTCFullYear());
+      if (xx + ctx.measureText(s).width / 2 <= w) ctx.fillText(s, xx, h - 5);
+    });
+    ctx.textAlign = 'left';
+  }
+  function line({ ctx }, pts, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath(); pts.forEach(([a, b], i) => i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)); ctx.stroke();
+  }
+
+  function drawEquity(risk) {
+    const c = canvas('equity');
+    if (!c) return;
+    const { ctx, w, h, col } = c, { trades, m } = last, p = period();
+    if (!trades.length) { ctx.fillStyle = col('--muted'); ctx.fillText('Sin operaciones', 12, 20); return; }
+    const eq = m.equity.map(v => v * risk), pad = { l: 66, r: 10, t: 12, b: 24 };
+    const min = Math.min(0, ...eq), max = Math.max(0, ...eq), span = max - min || 1;
+    const x = t => pad.l + (t - p.t0) / (p.t1 - p.t0 || 1) * (w - pad.l - pad.r);
+    const y = v => pad.t + (1 - (v - min) / span) * (h - pad.t - pad.b);
+    yAxis(c, pad, y, risk ? ticks(min, max, 4) : [0], delta);
     ctx.strokeStyle = col('--muted');
     ctx.beginPath(); ctx.moveTo(pad.l, y(0)); ctx.lineTo(w - pad.r, y(0)); ctx.stroke();
-    ctx.fillText('Primera operación', pad.l, h - 5);
-    ctx.textAlign = 'right'; ctx.fillText('Última', w - pad.r, h - 5); ctx.textAlign = 'left';
-    ctx.strokeStyle = eq[eq.length - 1] >= 0 ? col('--good') : col('--bad');
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    eq.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
-    ctx.stroke();
+    xAxis(c, pad, x, p);
+    line(c, eq.map((v, i) => [x(i ? p.at(trades[i - 1].exitIdx) : p.t0), y(v)]), eq[eq.length - 1] >= 0 ? col('--good') : col('--bad'));
+  }
+
+  // Dos gráficos con el mismo eje de fechas: el saldo y, debajo, lo que entra o se va en cada operación
+  function drawSim() {
+    const c = sim && canvas('simChart');
+    if (!c) return;
+    const { ctx, w, h, col } = c, { rows, cap } = sim, pad = { l: 72, r: 12, t: 24, b: 24 };
+    const barsH = Math.round((h - pad.t - pad.b) * 0.3), gap = 34, topEnd = h - pad.b - barsH - gap, zero = Math.min(cap, ...rows.map(r => r.bal));
+    const x = sim.scale = t => pad.l + 3 + (t - sim.t0) / (sim.t1 - sim.t0 || 1) * (w - pad.l - pad.r - 6);
+    const max = Math.max(cap, ...rows.map(r => r.bal)), span = max - zero || 1, y = v => pad.t + (1 - (v - zero) / span) * (topEnd - pad.t);
+    const gMin = Math.min(0, ...rows.map(r => r.gain)), gMax = Math.max(0, ...rows.map(r => r.gain)), b0 = topEnd + gap;
+    const yb = v => b0 + (1 - (v - gMin) / (gMax - gMin || 1)) * barsH;
+
+    ctx.fillStyle = col('--text'); ctx.fillText('Tu saldo', 0, 11); ctx.fillText('Entra o se va', 0, topEnd + 20);
+    yAxis(c, pad, y, ticks(zero, max, 4), money);
+    yAxis(c, pad, yb, [gMin, 0, gMax].filter((v, i, a) => a.indexOf(v) === i), delta);
+    xAxis(c, pad, x, sim);
+    // Lo que pusiste al empezar
+    ctx.strokeStyle = col('--muted'); ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(pad.l, y(cap)); ctx.lineTo(w - pad.r, y(cap)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(pad.l, yb(0)); ctx.lineTo(w - pad.r, yb(0)); ctx.stroke();
+
+    const bw = Math.max(1.5, Math.min(8, 0.6 * (w - pad.l - pad.r) / rows.length));
+    rows.forEach((r, i) => {
+      ctx.globalAlpha = simSel < 0 || i === simSel ? 1 : 0.35;
+      ctx.fillStyle = col(r.gain > 0 ? '--good' : '--bad');
+      ctx.fillRect(x(r.x) - bw / 2, Math.min(yb(0), yb(r.gain)), bw, Math.max(1, Math.abs(yb(r.gain) - yb(0))));
+    });
+    ctx.globalAlpha = 1;
+    line(c, [[x(sim.t0), y(cap)], ...rows.map(r => [x(r.x), y(r.bal)])], col('--accent'));
+    const s = rows[simSel];
+    if (s) {
+      ctx.strokeStyle = col('--muted'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x(s.x), pad.t); ctx.lineTo(x(s.x), h - pad.b); ctx.stroke();
+      ctx.fillStyle = col('--accent'); ctx.strokeStyle = col('--card'); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x(s.x), y(s.bal), 5, 0, 7); ctx.fill(); ctx.stroke();
+    }
   }
   window.addEventListener('resize', () => result && renderMoney());
 
