@@ -10,7 +10,7 @@ const Replay = (() => {
   let cursor = 0, chart = null, playTimer = null, digits = 5;
 
   const timeOf = (i) => Number.isFinite(bars[i].t) ? Math.floor(bars[i].t / 1000) : i * 3600;
-  const fmt = i => Number.isFinite(bars[i].t) ? new Date(bars[i].t).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) + ', ' + new Date(bars[i].t).toISOString().slice(11, 16) + ' UTC' : `vela ${i}`;
+  const fmt = i => Number.isFinite(bars[i].t) ? new Date(bars[i].t).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) + (bars[i].t % 864e5 ? ', ' + new Date(bars[i].t).toISOString().slice(11, 16) + ' UTC' : '') : `vela ${i}`;
 
   function levels(t) {
     const a = res.prep.feats.atr[t.signalIdx], p = res.params;
@@ -45,11 +45,11 @@ const Replay = (() => {
         if (t.signalIdx > i) break;
         if (t.entryIdx >= from && t.entryIdx <= i) markers.push({
           time: timeOf(t.entryIdx), position: t.dir > 0 ? 'belowBar' : 'aboveBar', shape: t.dir > 0 ? 'arrowUp' : 'arrowDown',
-          color: '#2563eb', text: t.dir > 0 ? 'Compra' : 'Venta',
+          color: Chart.cssVar('--line'), text: t.dir > 0 ? 'Compra' : 'Venta',
         });
         if (t.exitIdx >= from && t.exitIdx <= i) markers.push({
           time: timeOf(t.exitIdx), position: t.dir > 0 ? 'aboveBar' : 'belowBar', shape: 'circle',
-          color: t.r > 0 ? '#16a34a' : '#dc2626', text: `${signed(t.r)}R`,
+          color: Chart.cssVar(t.r > 0 ? '--good' : '--bad'), text: `${signed(t.r)}R`,
         });
       }
       markers.sort((a, b) => a.time - b.time);
@@ -70,7 +70,7 @@ const Replay = (() => {
       const t = closing;
       const why = { TP: 'Llegó al take profit', SL: 'Saltó el stop loss', Tiempo: `Se cerró al pasar ${res.params.maxBars} velas` }[t.reason];
       const amount = `${signed(Math.abs(t.r)).replace('+', '')} veces lo arriesgado`;
-      const detail = `${why}. Entró en ${price(t.entry)} y salió en ${price(t.exit)}, tras ${t.exitIdx - t.entryIdx + 1} velas. Incluye el coste de mantenerla por la noche.`;
+      const detail = `${why}. Entró en ${price(t.entry)} y salió en ${price(t.exit)}, tras ${t.exitIdx - t.entryIdx + 1} velas.`;
       // Si en la misma vela hay una entrada nueva, el resultado anterior queda en una línea
       html += signal
         ? `<p>La anterior <strong class="${t.r > 0 ? 'good' : 'bad'}">${t.r > 0 ? 'ganó' : 'perdió'} ${amount}</strong>. Ahora hay otra entrada:</p>`
@@ -84,12 +84,12 @@ const Replay = (() => {
           <div class="l-bad"><span>Stop loss</span><strong>${price(lv.stop)}</strong></div>
           <div class="l-good"><span>Take profit</span><strong>${price(lv.target)}</strong></div>
         </div>
-        <p>¿Tú entrarías? Decide y pulsa "Ver cómo acabó".</p></div>`;
+        </div>`;
     } else if (open) {
       html += `<div class="reco"><div class="title">Operación en marcha: ${side(open)}</div>
         <p>Lleva ${i - open.entryIdx + 1} de ${res.params.maxBars} velas como máximo.</p></div>`;
     } else if (!closing) {
-      html += `<div class="reco"><div class="title">Aquí el modelo no entraría</div>
+      html += `<div class="reco"><div class="title">Sin entrada en esta vela</div>
         <p>${Number.isFinite(pL) ? `Compra ${pct(pL)}, venta ${pct(pS)}. Hace falta al menos ${pct(thr)}.` : 'No hay predicción para esta vela.'}</p></div>`;
     }
 

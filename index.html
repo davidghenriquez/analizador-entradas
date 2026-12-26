@@ -4,84 +4,63 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Analizador de Entradas</title>
-  <meta name="description" content="Aprende y practica trading con datos del pasado en Forex, índices y oro. Las señales del modelo no han demostrado ganar dinero.">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <meta name="description" content="Señales, resultado histórico y repaso de operaciones en Forex, índices y oro.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
-<header>
+<header class="top">
   <h1>Analizador de Entradas</h1>
-  <p class="sub">Aprende y practica con datos reales del pasado, sin arriesgar dinero.</p>
+  <span class="which" data-which></span>
+  <div class="seg" id="ivSeg" role="group" aria-label="Duración de cada vela">
+    <button data-iv="1d" aria-pressed="true">Diario</button>
+    <button data-iv="4h" aria-pressed="false">4 horas</button>
+    <button data-iv="1h" aria-pressed="false">1 hora</button>
+  </div>
+  <span class="updated" id="updated"></span>
 </header>
 
+<div class="shell">
+<aside id="pick" aria-label="Mercados">
+  <div id="markets"><p class="hint">Cargando mercados…</p></div>
+</aside>
+
 <main>
-  <section class="card" id="aviso">
-    <h2>Estas señales no han demostrado ganar dinero</h2>
-    <p>Las pusimos a prueba como lo haría un inversor exigente: repetimos el proceso mes a mes en el pasado, sin mirar el futuro. No aprobaron. <strong>Úsalas para aprender y practicar, no para operar con dinero real.</strong></p>
-    <details>
-      <summary>Ver el resultado del examen</summary>
-      <div class="table-wrap"><table>
-        <tr><th>Con costes incluidos</th><th>Diario<br>2014 a 2025</th><th>4 horas<br>2016 a 2025</th><th>Mínimo exigido</th></tr>
-        <tr><td>Ganado por cada euro perdido</td><td class="bad">1,05 €</td><td class="bad">0,90 €</td><td>1,20 €</td></tr>
-        <tr><td>Peor racha de la cuenta</td><td class="bad">−23%</td><td class="bad">−37%</td><td>menos del 15%</td></tr>
-        <tr><td>Probabilidad de acabar ganando</td><td class="bad">73%</td><td class="bad">4%</td><td>90%</td></tr>
-        <tr><td>Trimestres ganadores</td><td class="bad">56%</td><td class="bad">38%</td><td>60%</td></tr>
-        <tr><td>Resultado total</td><td>+19%</td><td class="bad">−34%</td><td>sin mínimo</td></tr>
-      </table></div>
-      <p class="hint">Comprar siempre en los mismos momentos habría dado más que seguir la señal diaria. Examen del 26 de diciembre de 2026, arriesgando el 0,5% de la cuenta por operación: 17 mercados en diario y 4 a 4 horas. Las señales de 1 hora no se han examinado.</p>
-    </details>
-  </section>
-
-  <section class="card" id="pick">
-    <h2>¿Qué mercado quieres mirar?</h2>
-    <div class="seg" id="ivSeg" role="group" aria-label="Duración de cada vela">
-      <button data-iv="1d" aria-pressed="true">Diario</button>
-      <button data-iv="4h" aria-pressed="false">4 horas</button>
-      <button data-iv="1h" aria-pressed="false">1 hora</button>
-    </div>
-    <p class="hint" id="ivHint"></p>
-    <div id="markets"><p class="hint">Cargando mercados…</p></div>
-  </section>
-
   <section class="card hidden" id="decision">
-    <h2>Qué dice el modelo <span class="which" data-which></span></h2>
-    <div id="decisionBody" aria-live="polite"></div>
+    <div class="quote" id="quote"></div>
     <div id="decisionChart" class="chart"></div>
+    <div id="decisionBody" aria-live="polite"></div>
   </section>
 
   <section class="card hidden" id="trust">
-    <h2>¿Me puedo fiar? <span class="which" data-which></span></h2>
-    <p class="hint">Así habría ido en el pasado, con todos los costes, incluido mantener las operaciones por la noche.</p>
-    <div id="trustBody"></div>
-    <div class="trust-money">
-    <label class="risk">Si arriesgas en cada operación
-      <span><input id="risk" type="number" inputmode="decimal" min="1" step="1" value="10"> €</span>
-    </label>
-    <div class="money" id="money"></div>
-    <p class="period" id="period"></p>
-    <canvas id="equity" role="img" aria-label="Ganancia o pérdida acumulada, por fechas"></canvas>
-    <p class="hint">Ganancia o pérdida acumulada, por fechas.</p>
+    <div class="head">
+      <h2>Resultado histórico</h2>
+      <div class="inputs">
+        <label class="risk">Capital inicial <span><input id="capital" type="number" inputmode="decimal" min="1" step="100" value="1000"> €</span></label>
+        <label class="risk">Riesgo por operación <span><input id="risk" type="number" inputmode="decimal" min="1" step="1" value="10"> €</span></label>
+      </div>
     </div>
-    <div id="sim">
-      <h3>Simula tu dinero</h3>
-      <label class="risk">Empiezo con
-        <span><input id="capital" type="number" inputmode="decimal" min="1" step="100" value="1000"> €</span>
-      </label>
+    <div class="trust-money">
       <p id="simText" aria-live="polite"></p>
       <div id="simBody">
-        <div class="money" id="simMoney"></div>
+        <div class="metrics" id="simMoney"></div>
         <p class="readout" id="simRead" aria-live="polite"></p>
         <canvas id="simChart" tabindex="0" role="img" aria-label="Saldo de la cuenta y resultado de cada operación, por fechas. Con las flechas izquierda y derecha se recorre operación a operación."></canvas>
-        <p class="hint">Arriba, tu saldo. Abajo, cada operación: barra hacia arriba si entra dinero y hacia abajo si se va. Es una simulación con el pasado, no una previsión.</p>
-        <details><summary>Ver año a año</summary><div class="table-wrap"><table id="simYears"></table></div></details>
+        <details><summary>Año a año</summary><div class="table-wrap"><table id="simYears"></table></div></details>
       </div>
+    </div>
+    <div class="trust-side">
+      <div id="trustBody"></div>
+      <p class="hint" id="period"></p>
     </div>
   </section>
 
   <section class="card hidden" id="replay">
-    <h2>Practica con el pasado <span class="which" data-which></span></h2>
-    <p class="hint">Vive las operaciones una a una sin saber cómo acaban. El gráfico solo enseña hasta el momento de decidir.</p>
+    <div class="head"><h2>Repaso de operaciones</h2></div>
     <div class="replay-main">
-      <button id="replayNextEntry">Buscar la siguiente entrada</button>
+      <button id="replayNextEntry">Siguiente entrada</button>
       <button id="replayResult" class="hidden">Ver cómo acabó</button>
     </div>
     <div id="replayChart" class="chart"></div>
@@ -101,49 +80,31 @@
     </div>
   </section>
 
-  <details class="card" id="glossary">
-    <summary>¿Qué significa cada palabra?</summary>
-    <dl>
-      <dt>Compra y venta</dt><dd>Con una compra ganas si el precio sube. Con una venta ganas si baja.</dd>
-      <dt>Stop loss</dt><dd>El precio al que cierras perdiendo, para limitar la pérdida. Si el precio salta de golpe puedes perder más: en el examen pasó en 1 de cada 9 stops.</dd>
-      <dt>Take profit</dt><dd>El precio al que cierras ganando.</dd>
-      <dt>Probabilidad</dt><dd>Cuántas de cada 100 entradas parecidas calcula el modelo que acabarían ganando. Ganar más veces no basta: también cuenta cuánto se gana y cuánto se pierde en cada una.</dd>
-      <dt>Hace falta para no perder</dt><dd>Cuántas veces hay que acertar para quedarse a cero, según lo que de verdad ganó y perdió cada operación en la prueba.</dd>
-      <dt>Pasar el filtro</dt><dd>En el pasado salió bien y de forma más o menos estable. No demuestra que gane dinero: algunos mercados lo pasan por suerte.</dd>
-      <dt>Coste nocturno</dt><dd>Lo que cobra el bróker por mantener una operación de un día para otro. Aquí se calcula un 1% al año en divisas y un 3% en el resto; en tu bróker puede ser distinto.</dd>
-      <dt>Vela</dt><dd>El resumen del precio en un periodo: dónde abrió, dónde cerró, el máximo y el mínimo.</dd>
-      <dt>R</dt><dd>Lo que arriesgas en una operación. Si arriesgas 10 €, ganar 2 R son 20 €.</dd>
-      <dt>ATR</dt><dd>Lo que se mueve el mercado de media en una vela. Se usa para poner el stop loss y el take profit a una distancia lógica.</dd>
-      <dt>Backtest</dt><dd>Probar la estrategia con precios del pasado.</dd>
-    </dl>
-  </details>
-
   <details class="card hidden" id="numbers">
-    <summary>Todos los números de la prueba</summary>
+    <summary>Detalle del modelo</summary>
     <label class="thr">Probabilidad mínima para entrar: <strong id="thrVal"></strong>
       <input id="thr" type="range" min="0.20" max="0.80" step="0.01" value="0.44">
     </label>
-    <p class="hint">Al moverla cambian la prueba y la práctica con el pasado. Lo que dice el modelo arriba no cambia.</p>
+    <p class="hint">Cambia el resultado histórico y el repaso. La señal no cambia.</p>
     <div class="stats" id="stats"></div>
     <p class="hint" id="verdict"></p>
 
     <div class="boxes">
     <div id="optionsBox" class="hidden">
-      <h3>Las opciones que ha comparado para la última vela</h3>
+      <h3>Opciones comparadas en la última vela</h3>
       <div class="table-wrap"><table id="optionsTable"></table></div>
     </div>
 
     <div>
-    <h3>Qué pasa si exiges más o menos probabilidad</h3>
+    <h3>Resultado según la probabilidad mínima</h3>
     <div class="table-wrap"><table id="thrTable"></table></div>
 
     </div><div>
-    <h3>¿Se cumplen las probabilidades que da?</h3>
-    <p class="hint">Cuando el modelo dice 45%, debería acertar cerca del 45% de las veces.</p>
+    <h3>Probabilidad calculada y acierto real</h3>
     <div class="table-wrap"><table id="calTable"></table></div>
 
     </div><div>
-    <h3>En qué se fija el modelo</h3>
+    <h3>Peso de cada patrón</h3>
     <div class="table-wrap"><table id="weightsTable"></table></div>
 
     </div><div>
@@ -152,8 +113,38 @@
     </div></div>
   </details>
 
+  <details class="card" id="exam">
+    <summary>Examen de las señales, 2014 a 2025</summary>
+      <div class="table-wrap"><table>
+        <tr><th>Con costes incluidos</th><th>Diario<br>2014 a 2025</th><th>4 horas<br>2016 a 2025</th><th>Mínimo exigido</th></tr>
+        <tr><td>Ganado por cada euro perdido</td><td class="bad">1,05 €</td><td class="bad">0,90 €</td><td>1,20 €</td></tr>
+        <tr><td>Peor racha de la cuenta</td><td class="bad">−23%</td><td class="bad">−37%</td><td>menos del 15%</td></tr>
+        <tr><td>Probabilidad de acabar ganando</td><td class="bad">73%</td><td class="bad">4%</td><td>90%</td></tr>
+        <tr><td>Trimestres ganadores</td><td class="bad">56%</td><td class="bad">38%</td><td>60%</td></tr>
+        <tr><td>Resultado total</td><td>+19%</td><td class="bad">−34%</td><td>sin mínimo</td></tr>
+      </table></div>
+      <p class="hint">Proceso repetido mes a mes sin ver el futuro, arriesgando el 0,5% de la cuenta por operación: 17 mercados en diario y 4 a 4 horas. Comprar siempre en los mismos momentos habría dado más que la señal diaria. La de 1 hora no se ha examinado.</p>
+  </details>
+
+  <details class="card" id="glossary">
+    <summary>Glosario</summary>
+    <dl>
+      <dt>Compra y venta</dt><dd>Con una compra ganas si el precio sube. Con una venta ganas si baja.</dd>
+      <dt>Stop loss</dt><dd>El precio al que cierras perdiendo, para limitar la pérdida. Si el precio salta de golpe se cierra peor: en el examen pasó en 1 de cada 9 stops.</dd>
+      <dt>Take profit</dt><dd>El precio al que cierras ganando.</dd>
+      <dt>Probabilidad</dt><dd>Cuántas de cada 100 entradas parecidas calcula el modelo que acabarían ganando.</dd>
+      <dt>Mínimo para no perder</dt><dd>Cuántas veces hay que acertar para quedarse a cero, según lo que de verdad ganó y perdió cada operación en la prueba.</dd>
+      <dt>Pasar el filtro</dt><dd>La prueba con el pasado da ganancia, mejora a entrar siempre y es positiva en al menos 3 de 4 periodos. Con precios barajados, sin ningún patrón, lo pasa un 15% de los casos en diario.</dd>
+      <dt>Coste nocturno</dt><dd>Lo que cobra el bróker por mantener una operación de un día para otro. Aquí se calcula un 1% al año en divisas y un 3% en el resto; en tu bróker puede ser distinto.</dd>
+      <dt>Vela</dt><dd>El resumen del precio en un periodo: dónde abrió, dónde cerró, el máximo y el mínimo.</dd>
+      <dt>R</dt><dd>Lo que arriesgas en una operación. Si arriesgas 10 €, ganar 2 R son 20 €.</dd>
+      <dt>ATR</dt><dd>Lo que se mueve el mercado de media en una vela. Se usa para poner el stop loss y el take profit a una distancia lógica.</dd>
+      <dt>Backtest</dt><dd>Probar la estrategia con precios del pasado.</dd>
+    </dl>
+  </details>
+
   <details class="card" id="advanced">
-    <summary>Usar mis datos o mis ajustes</summary>
+    <summary>Datos y ajustes propios</summary>
     <h3>Datos propios</h3>
     <div class="tabs">
       <button class="tab active" data-tab="csv">Archivo CSV</button>
@@ -182,7 +173,7 @@
       <button id="apiLoad" class="secondary">Descargar velas</button>
     </div>
     <div class="pane hidden" data-pane="demo">
-      <p class="hint">Precios inventados para probar la herramienta. Sus resultados no dicen nada del mercado real.</p>
+      <p class="hint">Precios inventados para probar la herramienta.</p>
       <button id="demoLoad" class="secondary">Cargar ejemplo</button>
     </div>
     <p id="dataInfo" class="info"></p>
@@ -201,19 +192,16 @@
     <p id="runStatus" class="info" aria-live="polite"></p>
   </details>
 </main>
-
-<footer>
-  <p>Herramienta educativa de análisis. No es asesoramiento financiero ni una recomendación de inversión. Los resultados pasados no garantizan resultados futuros y el trading con apalancamiento puede hacerte perder más de lo invertido.</p>
-</footer>
+</div>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/indicators.js?v=14"></script>
-<script src="js/model.js?v=14"></script>
-<script src="js/backtest.js?v=14"></script>
-<script src="js/data.js?v=14"></script>
-<script src="js/signals.js?v=14"></script>
-<script src="js/chart.js?v=14"></script>
-<script src="js/replay.js?v=14"></script>
-<script src="js/app.js?v=14"></script>
+<script src="js/indicators.js?v=15"></script>
+<script src="js/model.js?v=15"></script>
+<script src="js/backtest.js?v=15"></script>
+<script src="js/data.js?v=15"></script>
+<script src="js/signals.js?v=15"></script>
+<script src="js/chart.js?v=15"></script>
+<script src="js/replay.js?v=15"></script>
+<script src="js/app.js?v=15"></script>
 </body>
 </html>

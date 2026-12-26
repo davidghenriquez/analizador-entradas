@@ -6,7 +6,7 @@ const Chart = (() => {
     if (typeof LightweightCharts === 'undefined') { el.classList.add('hidden'); return null; }
     const chart = LightweightCharts.createChart(el, {
       autoSize: true,
-      layout: { background: { color: cssVar('--card') }, textColor: cssVar('--muted') },
+      layout: { background: { color: cssVar('--card') }, textColor: cssVar('--muted'), fontFamily: '"IBM Plex Sans", system-ui, sans-serif' },
       grid: { vertLines: { color: cssVar('--grid') }, horzLines: { color: cssVar('--grid') } },
       rightPriceScale: { borderColor: cssVar('--border') },
       timeScale: { borderColor: cssVar('--border'), timeVisible: true, secondsVisible: false, rightOffset: 6 },
@@ -14,7 +14,7 @@ const Chart = (() => {
     });
     let lines = [], prices = [];
     const series = chart.addCandlestickSeries({
-      upColor: '#16a34a', downColor: '#dc2626', borderVisible: false, lastValueVisible: false, priceLineVisible: false, wickUpColor: '#16a34a', wickDownColor: '#dc2626',
+      upColor: cssVar('--good'), downColor: cssVar('--bad'), borderVisible: false, lastValueVisible: false, priceLineVisible: false, wickUpColor: cssVar('--good'), wickDownColor: cssVar('--bad'),
       // El eje siempre incluye las líneas, aunque el take profit quede lejos del precio
       autoscaleInfoProvider: original => {
         const r = original();
@@ -38,12 +38,12 @@ const Chart = (() => {
         lines = [];
         prices = lv ? [lv.entry, lv.stop, lv.target] : [];
         if (!lv) return;
-        for (const [price, color, title] of [[lv.entry, '#2563eb', 'Entrada'], [lv.stop, '#dc2626', 'Stop loss'], [lv.target, '#16a34a', 'Take profit']]) {
-          lines.push(series.createPriceLine({ price, color, lineWidth: 2, axisLabelVisible: true, title }));
+        for (const [price, color, title] of [[lv.entry, cssVar('--line'), 'Entrada'], [lv.stop, cssVar('--bad'), 'Stop loss'], [lv.target, cssVar('--good'), 'Take profit']]) {
+          lines.push(series.createPriceLine({ price, color, lineWidth: 1, axisLabelVisible: true, title }));
         }
       },
     };
   }
 
-  return { create };
+  return { create, cssVar };
 })();

@@ -1,8 +1,8 @@
 # Analizador de Entradas
 
-Web estática (HTML + JavaScript, sin servidor ni dependencias) para aprender y practicar trading en Forex, índices y oro con datos del pasado.
+Web estática (HTML + JavaScript, sin servidor ni dependencias) con señales, resultado histórico y repaso de operaciones en Forex, índices y oro.
 
-> **Las señales no han demostrado ganar dinero.** El 26 de diciembre de 2026 se repitió el proceso mes a mes en el pasado, sin ver el futuro. En diario (17 mercados, 2014 a 2025) dio +19% con una peor racha del 23%; en 4 horas (4 mercados, 2016 a 2025), −34%. No cumplió los mínimos exigidos.
+> Examen de las señales: el 26 de diciembre de 2026 se repitió el proceso mes a mes en el pasado, sin ver el futuro. En diario (17 mercados, 2014 a 2025) dio +19% con una peor racha del 23%; en 4 horas (4 mercados, 2016 a 2025), −34%. No cumplió los mínimos exigidos.
 
 Qué hace:
 
@@ -12,14 +12,13 @@ Qué hace:
 
 ## Uso
 
-Abre la versión publicada en GitHub Pages, o la carpeta con cualquier servidor web local. La página tiene un aviso con el resultado del examen y cuatro partes:
+Abre la versión publicada en GitHub Pages, o la carpeta con cualquier servidor web local. La página tiene la lista de mercados a la izquierda y tres partes:
 
-1. **¿Qué mercado quieres mirar?** En diario salen agrupados según hacia dónde se inclina el modelo. En 4 horas y 1 hora solo hay gráficos y práctica, sin señales.
-2. **Qué dice el modelo.** Hacia dónde se inclina con la última vela guardada. Sirve para practicar, no es una recomendación.
-3. **¿Me puedo fiar?** Cómo habría ido en el pasado, en cuánto tiempo, y por qué no basta para fiarse. Incluye un simulador: escribes con cuánto dinero empiezas y ves cómo sube o baja con cada operación.
-4. **Practica con el pasado.** Las operaciones una a una, sin saber cómo acaban.
+1. **Señal.** Gráfico y ficha con entrada, stop loss, take profit y probabilidad según la última vela guardada. Solo en diario: en 4 horas y 1 hora no se muestran señales.
+2. **Resultado histórico.** Cómo habría evolucionado una cuenta con el capital y el riesgo que escribas, operación a operación.
+3. **Repaso de operaciones.** Las operaciones una a una, vela a vela.
 
-Los números completos, los datos propios y los ajustes están plegados al final.
+El detalle del modelo, el examen, el glosario, los datos propios y los ajustes están plegados al final.
 
 ### Datos
 
@@ -35,7 +34,6 @@ Los números completos, los datos propios y los ajustes están plegados al final
 - Si en la misma vela se tocan el SL y el TP, se cuenta como pérdida. Los gaps se ejecutan al precio de apertura.
 - El coste (spread más comisión) se descuenta en cada entrada, y los resultados incluyen el coste de mantener la operación por la noche.
 - El acierto necesario para no perder se calcula con lo que ganó y perdió cada operación, no con el objetivo teórico.
-- La página avisa de que el filtro que elige mercados deja pasar resultados debidos a la suerte.
 - Solo hay una operación abierta a la vez.
 - La tabla de calibración comprueba si las probabilidades que da el modelo se cumplen en la realidad.
 

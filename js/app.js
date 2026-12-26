@@ -58,22 +58,15 @@
 
   function renderMarkets() {
     document.querySelectorAll('#ivSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.iv === iv)));
-    $('ivHint').textContent = {
-      '1d': 'Cada vela es un día. Los datos se renuevan una vez al día.',
-      '4h': 'Cada vela son 4 horas. Aquí no se enseñan señales, solo gráficos y práctica: en el examen perdieron un 34%.',
-      '1h': 'Cada vela es una hora. Aquí no se enseñan señales, solo gráficos y práctica: no se han examinado y los datos llegan una vez al día.',
-    }[iv];
     const g = groupsFor(iv);
-    const btn = (m, tag, cls) => `<button class="mk ${cls}" data-id="${m.id}" aria-pressed="${!!source && source.id === m.id && source.iv === iv}">
-      <strong>${m.name.replace('&', '&amp;')}</strong><span>${tag}</span></button>`;
-    const block = (title, list, tag, cls) => list.length ? `<div class="group" style="--n:${list.length}"><h3>${title}</h3>
-      <div class="mks">${list.map(m => btn(m, tag(m), cls(m))).join('')}</div></div>` : '';
-    $('markets').innerHTML =
-      iv !== '1d' ? '<div class="groups">' + block('Mercados para practicar', Signals.MARKETS.filter(m => summary && summary[iv] && summary[iv][m.id]), () => 'Ver y practicar', () => '') + '</div>'
-      : '<div class="groups">' + block('El modelo se inclina por…', g.now, m => `${m.dir > 0 ? '▲ Compra' : '▼ Venta'} · ${pct0(m.p)}`, () => '')
-      + block('No se inclina por nada', g.wait, () => 'Neutral', () => '') + '</div>'
-      + (iv === '1d' && g.out.length ? `<details class="out" ${g.now.length + g.wait.length ? '' : 'open'}><summary>No pasan ni el primer filtro (${g.out.length})</summary>
-          <div class="mks">${g.out.map(m => btn(m, 'Descartado', 'off')).join('')}</div></details>` : '');
+    const row = (m, tag = '') => `<button class="mk" data-id="${m.id}" aria-pressed="${!!source && source.id === m.id && source.iv === iv}"><span>${m.name.replace('&', '&amp;')}</span>${tag}</button>`;
+    const block = (title, list, tag) => list.length ? `<h2>${title}</h2>${list.map(m => row(m, tag && tag(m))).join('')}` : '';
+    const has = Signals.MARKETS.filter(m => summary && summary[iv] && summary[iv][m.id]);
+    $('markets').innerHTML = iv !== '1d'
+      ? ['Forex', 'Índices', 'Materias primas'].map(k => block(k, has.filter(m => m.group === k))).join('')
+      : block('Con señal', g.now, m => `<span class="sig ${m.dir > 0 ? 'good' : 'bad'}">${m.dir > 0 ? '▲ Compra' : '▼ Venta'} <b>${pct0(m.p)}</b></span>`)
+        + block('Sin señal', g.wait)
+        + (g.out.length ? `<details class="out" ${g.now.length + g.wait.length ? '' : 'open'}><summary>No pasan el filtro (${g.out.length})</summary>${g.out.map(m => row(m)).join('')}</details>` : '');
     if (!summary) $('markets').innerHTML = '<p class="hint">No hay datos de mercado. Puedes usar los tuyos más abajo.</p>';
     if (source && g.out.some(m => m.id === source.id)) { const d = document.querySelector('.out'); if (d) d.open = true; }
   }
@@ -137,14 +130,16 @@
     for (const id of ['trust', 'replay', 'numbers', 'optionsBox']) show(id, false);
     document.querySelectorAll('[data-which]').forEach(el => { el.textContent = source.name; });
     show('decision');
-    show('decisionChart', false);
-    $('decisionBody').innerHTML = '<p class="hint">Calculando…</p>';
+    $('decision').classList.add('loading');
   }
   function fail(err) {
     console.error(err);
     const p = document.createElement('p');
     p.className = 'info error';
     p.textContent = `No se ha podido calcular: ${err.message}`;
+    $('decision').classList.remove('loading');
+    show('decisionChart', false);
+    $('quote').textContent = '';
     $('decisionBody').replaceChildren(p);
   }
 
@@ -152,32 +147,37 @@
   let chart = null;
   function renderDecision({ kind, o, t, maxBars }) {
     const d = priceDigits(), side = o && (o.dir > 0 ? 'compra' : 'venta');
-    const price = v => v.toFixed(d).replace('.', ',');
+    const price = v => v.toFixed(d).replace('.', ','), away = v => `${signed(100 * (v / o.entry - 1)).replace('-', '−')}%`;
+    const intraday = source.iv ? source.iv !== '1d' : new Date(t).getUTCHours() > 0;
+    const line = (k, v, extra = '', cls = '') => `<div class="${cls}"><dt>${k}</dt><dd>${v}${extra && ` <small>${extra}</small>`}</dd></div>`;
+
+    const b = bars[bars.length - 1], prev = bars[bars.length - 2], ch = b.c / prev.c - 1;
+    const [name, ...rest] = source.name.split(', ');
+    $('quote').innerHTML = `<h2></h2><span class="px">${price(b.c)}</span><span class="${ch >= 0 ? 'good' : 'bad'}">${ch >= 0 ? '▲' : '▼'} ${num(Math.abs(ch) * 100)}%</span><span class="hint">${rest.join(', ')}${Number.isFinite(b.t) ? `${rest.length ? ', ' : ''}cierre del ${longDate(b.t, intraday)}` : ''}</span>`;
+    $('quote').querySelector('h2').textContent = name;
+
     let html;
     if (kind === 'enter') {
-      const gain = Math.abs(o.target - o.entry) / Math.abs(o.entry - o.stop);
-      html = `<div class="reco">
-        <div class="title">${o.dir > 0 ? '▲ El modelo se inclina por comprar' : '▼ El modelo se inclina por vender'}</div>
-        <p><strong>Es para practicar, no una recomendación de entrar.</strong> Calcula un ${pct0(o.p)} de probabilidad de ganar. El objetivo está a ${num(gain, 1).replace(',0', '')} veces la distancia del stop, pero muchas operaciones se cierran antes por tiempo y ganan menos.</p>
-        <div class="levels">
-          <div><span>Entrada teórica</span><strong>${price(o.entry)}</strong></div>
-          <div class="l-bad"><span>Stop loss: corta la pérdida en</span><strong>${price(o.stop)}</strong></div>
-          <div class="l-good"><span>Take profit: recoge la ganancia en</span><strong>${price(o.target)}</strong></div>
-        </div>
-        <p class="hint">Si pasan ${maxBars} velas sin tocar ninguno de los dos, cierra al precio que haya.</p></div>`;
+      html = `<div class="side ${o.dir > 0 ? 'buy' : 'sell'}">${o.dir > 0 ? '▲ Compra' : '▼ Venta'}</div>
+        <dl class="ticket">
+          ${line('Entrada', price(o.entry), '', 'big')}
+          ${line('Stop loss', price(o.stop), away(o.stop), 'big l-bad')}
+          ${line('Take profit', price(o.target), away(o.target), 'big l-good')}
+          ${line('Probabilidad', pct(o.p))}
+          ${line('Mínimo exigido', pct(o.minProb))}
+          ${line('Beneficio / riesgo', num(Math.abs(o.target - o.entry) / Math.abs(o.entry - o.stop), 1))}
+          ${line('Cierre por tiempo', `${maxBars} velas`)}
+        </dl>`;
     } else if (kind === 'wait') {
-      html = `<div class="reco"><div class="title">El modelo no se inclina por nada</div>
-        <p>Lo mejor que ve es una ${side} con un ${pct(o.p)} de probabilidad, por debajo del ${pct(o.minProb)} que se le pide.</p></div>`;
+      html = `<div class="side">Sin señal</div>
+        <dl class="ticket">${line('Mejor opción', side === 'compra' ? 'Compra' : 'Venta')}${line('Probabilidad', pct(o.p))}${line('Mínimo exigido', pct(o.minProb))}</dl>`;
     } else if (kind === 'study') {
-      html = `<div class="reco"><div class="title">Aquí no hay señal</div>
-        <p>${source.iv === '4h' ? 'Las señales de 4 horas perdieron un 34% en el examen, en los 4 mercados que se pudieron probar.' : 'Las señales de 1 hora no se han examinado.'} Por eso no se enseñan. Puedes mirar el gráfico y practicar con el pasado más abajo.</p></div>`;
+      html = '<div class="side">Sin señal</div><p class="hint">Las señales solo se muestran en diario.</p>';
     } else {
-      html = `<div class="reco avoid"><div class="title">Descartado</div>
-        <p>Con datos pasados no superó ni el primer filtro, así que aquí no se enseña hacia dónde se inclina el modelo.</p></div>`;
+      html = '<div class="side">No pasa el filtro</div><p class="hint">El motivo está en el resultado histórico.</p>';
     }
-    const intraday = source.iv ? source.iv !== '1d' : new Date(t).getUTCHours() > 0;
-    html += `<p class="hint">Calculado con la vela del ${longDate(t, intraday)}. ${kind === 'enter' || kind === 'wait' ? 'Es un cálculo estadístico que no ha demostrado ganar dinero.' : ''}</p>`;
     $('decisionBody').innerHTML = html;
+    $('decision').classList.remove('loading');
 
     show('decisionChart');
     chart ||= Chart.create($('decisionChart'));
@@ -232,7 +232,7 @@
 
   $('thr').addEventListener('input', () => { if (result) { thr = +$('thr').value; renderResults(); } });
   $('risk').value = store.get('risk') || 10;
-  $('risk').addEventListener('input', () => { store.set('risk', $('risk').value); if (result) renderMoney(); });
+  $('risk').addEventListener('input', () => { store.set('risk', $('risk').value); if (result) renderSim(); });
   $('capital').value = store.get('capital') || 1000;
   $('capital').addEventListener('input', () => { store.set('capital', $('capital').value); if (result) renderSim(); });
 
@@ -256,20 +256,19 @@
       [/tramos positivos/, chk.positiveBlocks ? `solo ganó en ${chk.positiveBlocks} de los 4 periodos probados` : 'no ganó en ninguno de los 4 periodos probados'],
     ];
     const reasons = chk.fails.map(f => (WHY.find(([re]) => re.test(f)) || [0, f])[1]);
-    const EXAM = {
-      '1d': 'Con precios barajados, sin ningún patrón, un 15% de los casos también pasa este filtro. Al repetir el proceso eligiendo los mercados antes de saber el resultado, las señales diarias prometían ganar 15 € por cada 100 € arriesgados y dieron 4 €.',
-      '4h': 'Al repetir el proceso eligiendo antes de saber el resultado, las señales de 4 horas prometían ganar 20 € por cada 100 € arriesgados y perdieron 8 €.',
-    }[source.iv] || '';
-    $('trustBody').innerHTML = m.n ? `<div class="reco ${chk.edge ? '' : 'avoid'}">
-        <div class="title">${chk.edge ? 'Aquí salió bien, pero no basta para fiarse' : 'No, aquí ni siquiera salió bien'}</div>
-        <p>${chk.edge
-          ? `Se probaron muchas combinaciones y se destacan las que mejor salieron, así que parte de este resultado puede ser suerte. ${EXAM}`
-          : `Motivo: ${reasons.join('; ')}.`}</p></div>
+    $('trustBody').innerHTML = m.n ? `<p class="status ${chk.edge ? 'good' : 'bad'}">${chk.edge ? '✓ Pasa el filtro' : '✕ No pasa el filtro'}</p>
+      ${chk.edge ? '' : `<p class="hint">Motivo: ${reasons.join('; ')}.</p>`}
+      <h3>Aciertos</h3>
       <div class="bars">
-        ${[['El modelo acertó', m.winRate, m.winRate > be ? 'good' : 'bad'], ['Entrando siempre, sin elegir', base.winRate, ''], ['Hace falta para no perder', be, 'need']]
-          .map(([k, v, c]) => `<div class="bar"><span>${k}</span><div><i class="${c}" style="width:${(v * 100).toFixed(1)}%"></i></div><strong>${per100(v)} de cada 100</strong></div>`).join('')}
+        ${[['Modelo', m.winRate, m.winRate > be ? 'good' : 'bad'], ['Entrando siempre', base.winRate, ''], ['Mínimo para no perder', be, 'need']]
+          .map(([k, v, c]) => `<div class="bar"><span>${k}</span><strong>${pct(v)}</strong><div><i class="${c}" style="width:${(v * 100).toFixed(1)}%"></i></div></div>`).join('')}
       </div>
-      <p class="hint">Al acertar ganó de media ${num(m.avgWin, 1)} veces lo arriesgado, aunque el objetivo estaba a ${num(p.tp / p.sl, 1).replace(',0', '')}. Al fallar perdió ${num(m.avgLoss, 1)}.</p>` : '<div class="reco avoid"><div class="title">Sin operaciones</div><p>Con esta probabilidad mínima el modelo no habría entrado nunca.</p></div>';
+      <h3>Por operación</h3>
+      <dl class="ticket">
+        <div><dt>Ganancia media</dt><dd>${num(m.avgWin, 1)} veces el riesgo</dd></div>
+        <div><dt>Pérdida media</dt><dd>${num(m.avgLoss, 1)} veces el riesgo</dd></div>
+        <div><dt>Ganado por euro perdido</dt><dd>${num(m.pf)} €</dd></div>
+      </dl>` : '<p class="status">Sin operaciones</p><p class="hint">Con esta probabilidad mínima el modelo no entró nunca.</p>';
 
     const cls = (v, ref) => !Number.isFinite(v) ? '' : v > ref ? 'good' : 'bad';
     $('stats').innerHTML = [
@@ -284,24 +283,13 @@
       ['Profit factor', num(m.pf), cls(m.pf, 1)],
       ['Caída máxima', num(m.maxDD, 1) + ' R', ''],
     ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
-    $('verdict').textContent = `Profit factor: lo ganado entre lo perdido; por encima de 1 se gana. AUC: ${num(chk.auc, 3)}; con 0,5 el modelo no distingue nada.${chk.fails.length ? ` No pasa el filtro: ${chk.fails.join('; ')}.` : ' Pasa el filtro inicial, que no demuestra que gane dinero.'}`;
+    $('verdict').textContent = `AUC: ${num(chk.auc, 3)}; con 0,5 el modelo no distingue nada.${chk.fails.length ? ` No pasa el filtro: ${chk.fails.join('; ')}.` : ' Pasa el filtro.'}`;
 
-    renderMoney();
+    renderPeriod();
+    renderSim();
     renderThresholdTable(base);
     renderTrades(trades);
     Replay.update(result, bars, thr, trades);
-  }
-
-  function renderMoney() {
-    const risk = Math.max(0, +$('risk').value || 0), { m } = last;
-    $('money').innerHTML = [
-      ['Resultado final', euros(m.totalR * risk), m.totalR > 0 ? 'good' : m.totalR < 0 ? 'bad' : ''],
-      ['Peor racha', euros(-m.maxDD * risk), ''],
-      ['Operaciones', m.n, ''],
-    ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
-    renderPeriod();
-    drawEquity(risk);
-    renderSim();
   }
 
   // ---------- Periodo y simulador ----------
@@ -336,34 +324,34 @@
   function renderSim() {
     const cap = +$('capital').value, risk = +$('risk').value, { trades } = last, p = period();
     sim = null; simSel = -1;
-    const problem = !(cap > 0) ? 'Escribe con cuánto dinero empezarías.' : !(risk > 0) ? 'Escribe arriba cuánto arriesgas en cada operación.'
-      : risk > cap ? `Arriba pone que arriesgas ${money(risk)} en cada operación, más de lo que tienes. Baja esa cantidad o empieza con más.` : !trades.length ? 'No hay operaciones que simular.' : '';
+    const problem = !(cap > 0) ? 'Escribe el capital inicial.' : !(risk > 0) ? 'Escribe cuánto arriesgas en cada operación.'
+      : risk > cap ? 'El riesgo por operación es mayor que el capital inicial.' : !trades.length ? 'No hay operaciones que simular.' : '';
     show('simBody', !problem);
     if (problem) { $('simText').textContent = problem; return; }
 
     // Los mismos euros en cada operación. Si el saldo ya no los cubre, se para.
-    const rows = []; let bal = cap, low = { bal: cap, t: p.t0 }, stop = null;
+    const rows = []; let bal = cap, peak = cap, dd = 0, low = { bal: cap, t: p.t0 }, stop = null;
     for (const t of trades) {
       if (bal < risk) { stop = t; break; }
       const before = bal, x = p.at(t.exitIdx);
       bal = Math.max(0, bal + t.r * risk);
       rows.push({ trade: t, x, gain: bal - before, bal });
+      peak = Math.max(peak, bal); dd = Math.max(dd, peak - bal);
       if (bal < low.bal) low = { bal, t: x };
     }
     sim = { rows, cap, ...p };
     const total = bal - cap, years = p.dated ? (p.t1 - p.t0) / DAY / 365.25 : 0;
     const yearly = years >= 1 && !stop && bal > 0 ? (bal / cap) ** (1 / years) - 1 : NaN;
-    const part = 100 * risk / cap;
-    $('simText').innerHTML = `Arriesgas ${money(risk)} en cada operación, un ${num(part, part < 10 ? 1 : 0).replace(',0', '')}% de lo que pones. Lo cambias en la casilla de arriba.`
-      + (part > 2 && !stop ? ' <strong class="bad">Es mucho riesgo: aquí salió así, pero con otra racha podrías quedarte sin nada.</strong>' : '')
-      + (stop ? ` <strong class="bad">El dinero se acaba${p.dated ? ` en ${monthYear(rows.at(-1).x)}` : ''}: quedan ${money(bal)} y ya no cubren otra operación.</strong>` : '');
+    $('simText').innerHTML = stop ? `<strong class="bad">El capital se agota${p.dated ? ` en ${monthYear(rows.at(-1).x)}` : ''}: quedan ${money(bal)} y no cubren otra operación.</strong>` : '';
     const pc = v => (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v) * 100, 1) + '%';
     $('simMoney').innerHTML = [
-      ['Acabas con', money(bal), total > 0 ? 'good' : total < 0 ? 'bad' : ''],
-      ['Ganas o pierdes', `${delta(total)} (${pc(total / cap)})`, total > 0 ? 'good' : total < 0 ? 'bad' : ''],
-      ...(Number.isFinite(yearly) ? [['Equivale al año a', pc(yearly), '']] : []),
-      ['Lo más bajo que estuvo', money(low.bal) + (p.dated && low.bal < cap ? `<small>${monthYear(low.t)}</small>` : ''), ''],
-    ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
+      ['Saldo final', money(bal), total > 0 ? 'good' : total < 0 ? 'bad' : ''],
+      ['Resultado', `${delta(total)} (${pc(total / cap)})`, total > 0 ? 'good' : total < 0 ? 'bad' : ''],
+      ...(Number.isFinite(yearly) ? [['Al año', pc(yearly), '']] : []),
+      ['Peor racha', dd ? '−' + money(dd) : money(0), ''],
+      ['Saldo mínimo', money(low.bal) + (p.dated && low.bal < cap ? `<small>${monthYear(low.t)}</small>` : ''), ''],
+      ['Operaciones', rows.length, ''],
+    ].map(([k, v, c]) => `<div><span>${k}</span><strong class="${c}">${v}</strong></div>`).join('');
 
     renderSimYears();
     readSim();
@@ -387,7 +375,7 @@
   function readSim() {
     const r = sim.rows[simSel];
     $('simRead').innerHTML = r ? `<strong>Operación ${simSel + 1}</strong>${sim.dated ? `, ${shortDate(bars[r.trade.entryIdx].t)} a ${shortDate(r.x)}` : ''}: ${r.trade.dir > 0 ? 'compra' : 'venta'}, <strong class="${r.gain > 0 ? 'good' : 'bad'}">${delta(r.gain)}</strong>. Saldo: <strong>${money(r.bal)}</strong>`
-      : 'Pasa el ratón o toca el gráfico para ver cada operación.';
+      : '<span class="hint">Señala una barra para ver esa operación.</span>';
   }
   function selectSim(i) {
     if (!sim) return;
@@ -418,7 +406,7 @@
         <td>${pct(m.winRate)}</td><td>${signed(m.avgR)}</td><td>${signed(m.totalR, 1)}</td><td>${num(m.pf)}</td></tr>`);
     }
     $('thrTable').innerHTML = `<tr><th>Probabilidad mínima</th><th>Operaciones</th><th>Aciertos</th><th>R medio</th><th>R total</th><th>Profit factor</th></tr>${rows.join('')}`
-      + `<tr><td colspan="6" class="hint wrap">No elijas la fila que mejor salió: sería ajustarse al pasado y en real irá peor. Entrando siempre acertó un ${pct(base.winRate)} en ${base.n} entradas posibles.</td></tr>`;
+      + `<tr><td colspan="6" class="hint wrap">Entrando siempre acertó un ${pct(base.winRate)} en ${base.n} entradas posibles.</td></tr>`;
   }
 
   function renderCalibration() {
@@ -452,7 +440,7 @@
     cv.width = w * dpr; cv.height = h * dpr;
     const ctx = cv.getContext('2d'), css = getComputedStyle(document.documentElement);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '12px system-ui, sans-serif';
+    ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif';
     return { ctx, w, h, col: n => css.getPropertyValue(n).trim() };
   }
   // Marcas en números redondos
@@ -497,22 +485,6 @@
     ctx.beginPath(); pts.forEach(([a, b], i) => i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)); ctx.stroke();
   }
 
-  function drawEquity(risk) {
-    const c = canvas('equity');
-    if (!c) return;
-    const { ctx, w, h, col } = c, { trades, m } = last, p = period();
-    if (!trades.length) { ctx.fillStyle = col('--muted'); ctx.fillText('Sin operaciones', 12, 20); return; }
-    const eq = m.equity.map(v => v * risk), pad = { l: 66, r: 10, t: 12, b: 24 };
-    const min = Math.min(0, ...eq), max = Math.max(0, ...eq), span = max - min || 1;
-    const x = t => pad.l + (t - p.t0) / (p.t1 - p.t0 || 1) * (w - pad.l - pad.r);
-    const y = v => pad.t + (1 - (v - min) / span) * (h - pad.t - pad.b);
-    yAxis(c, pad, y, risk ? ticks(min, max, 4) : [0], delta);
-    ctx.strokeStyle = col('--muted');
-    ctx.beginPath(); ctx.moveTo(pad.l, y(0)); ctx.lineTo(w - pad.r, y(0)); ctx.stroke();
-    xAxis(c, pad, x, p);
-    line(c, eq.map((v, i) => [x(i ? p.at(trades[i - 1].exitIdx) : p.t0), y(v)]), eq[eq.length - 1] >= 0 ? col('--good') : col('--bad'));
-  }
-
   // Dos gráficos con el mismo eje de fechas: el saldo y, debajo, lo que entra o se va en cada operación
   function drawSim() {
     const c = sim && canvas('simChart');
@@ -524,7 +496,7 @@
     const gMin = Math.min(0, ...rows.map(r => r.gain)), gMax = Math.max(0, ...rows.map(r => r.gain)), b0 = topEnd + gap;
     const yb = v => b0 + (1 - (v - gMin) / (gMax - gMin || 1)) * barsH;
 
-    ctx.fillStyle = col('--text'); ctx.fillText('Tu saldo', 0, 11); ctx.fillText('Entra o se va', 0, topEnd + 20);
+    ctx.fillStyle = col('--text'); ctx.fillText('Saldo', 0, 11); ctx.fillText('Por operación', 0, topEnd + 20);
     yAxis(c, pad, y, ticks(zero, max, 4), money);
     yAxis(c, pad, yb, [gMin, 0, gMax].filter((v, i, a) => a.indexOf(v) === i), delta);
     xAxis(c, pad, x, sim);
@@ -540,16 +512,16 @@
       ctx.fillRect(x(r.x) - bw / 2, Math.min(yb(0), yb(r.gain)), bw, Math.max(1, Math.abs(yb(r.gain) - yb(0))));
     });
     ctx.globalAlpha = 1;
-    line(c, [[x(sim.t0), y(cap)], ...rows.map(r => [x(r.x), y(r.bal)])], col('--accent'));
+    line(c, [[x(sim.t0), y(cap)], ...rows.map(r => [x(r.x), y(r.bal)])], col('--line'));
     const s = rows[simSel];
     if (s) {
       ctx.strokeStyle = col('--muted'); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x(s.x), pad.t); ctx.lineTo(x(s.x), h - pad.b); ctx.stroke();
-      ctx.fillStyle = col('--accent'); ctx.strokeStyle = col('--card'); ctx.lineWidth = 2;
+      ctx.fillStyle = col('--line'); ctx.strokeStyle = col('--card'); ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x(s.x), y(s.bal), 5, 0, 7); ctx.fill(); ctx.stroke();
     }
   }
-  window.addEventListener('resize', () => result && renderMoney());
+  window.addEventListener('resize', () => result && renderSim());
 
   // ---------- Datos y ajustes propios ----------
   document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
@@ -608,7 +580,7 @@
       const o = { dir, p: prob, minProb: minProb(p), entry, stop: entry - dir * p.sl * s.atr, target: entry + dir * p.tp * s.atr };
       renderDecision({ kind: !chk.edge ? 'avoid' : prob >= o.minProb ? 'enter' : 'wait', o, t: bars[s.idx].t, maxBars: p.maxBars });
       const sk = result.skipped.length ? ' Alguna parte de la prueba no tenía datos suficientes para aprender.' : '';
-      info('runStatus', `Listo. El resultado está arriba, en "Qué dice el modelo".${sk}`);
+      info('runStatus', `Listo. El resultado está arriba.${sk}`);
       $('decision').scrollIntoView();
     } catch (err) {
       if (my === job) { fail(err); info('runStatus', 'Error: ' + err.message, true); }
@@ -620,6 +592,7 @@
   Promise.all([getJSON('data/senales.json'), getJSON('data/index.json')])
     .then(([sig, idx]) => {
       summary = sig; marketIndex = idx;
+      $('updated').textContent = `Datos del ${new Date(idx.updated).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}`;
       const g = groupsFor(iv), first = g.now[0] || g.wait[0] || g.out[0];
       renderMarkets();
       if (first) loadMarket(first.id);
