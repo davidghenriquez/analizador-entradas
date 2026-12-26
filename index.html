@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Analizador de Entradas</title>
   <meta name="description" content="Mira en qué mercados de Forex e índices hay entrada, con qué probabilidad y dónde poner la salida, y comprueba si el modelo acertó en el pasado.">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <header>
@@ -35,12 +35,14 @@
     <h2>¿Me puedo fiar? <span class="which" data-which></span></h2>
     <p class="hint">Prueba con datos pasados que el modelo no había visto al aprender.</p>
     <div id="trustBody"></div>
+    <div class="trust-money">
     <label class="risk">Si arriesgas en cada operación
       <span><input id="risk" type="number" inputmode="decimal" min="1" step="1" value="10"> €</span>
     </label>
     <div class="money" id="money"></div>
-    <canvas id="equity" height="220" role="img" aria-label="Evolución del resultado operación a operación"></canvas>
+    <canvas id="equity" role="img" aria-label="Evolución del resultado operación a operación"></canvas>
     <p class="hint">Cómo habría ido tu dinero, operación a operación.</p>
+    </div>
   </section>
 
   <section class="card hidden" id="replay">
@@ -92,23 +94,29 @@
     <div class="stats" id="stats"></div>
     <p class="hint" id="verdict"></p>
 
+    <div class="boxes">
     <div id="optionsBox" class="hidden">
       <h3>Las opciones que ha comparado para la última vela</h3>
       <div class="table-wrap"><table id="optionsTable"></table></div>
     </div>
 
+    <div>
     <h3>Qué pasa si exiges más o menos probabilidad</h3>
     <div class="table-wrap"><table id="thrTable"></table></div>
 
+    </div><div>
     <h3>¿Se cumplen las probabilidades que da?</h3>
     <p class="hint">Cuando el modelo dice 45%, debería acertar cerca del 45% de las veces.</p>
     <div class="table-wrap"><table id="calTable"></table></div>
 
+    </div><div>
     <h3>En qué se fija el modelo</h3>
     <div class="table-wrap"><table id="weightsTable"></table></div>
 
+    </div><div>
     <h3>Últimas 30 operaciones</h3>
     <div class="table-wrap"><table id="tradesTable"></table></div>
+    </div></div>
   </details>
 
   <details class="card" id="advanced">
@@ -165,13 +173,13 @@
 </footer>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/indicators.js?v=11"></script>
-<script src="js/model.js?v=11"></script>
-<script src="js/backtest.js?v=11"></script>
-<script src="js/data.js?v=11"></script>
-<script src="js/signals.js?v=11"></script>
-<script src="js/chart.js?v=11"></script>
-<script src="js/replay.js?v=11"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/indicators.js?v=12"></script>
+<script src="js/model.js?v=12"></script>
+<script src="js/backtest.js?v=12"></script>
+<script src="js/data.js?v=12"></script>
+<script src="js/signals.js?v=12"></script>
+<script src="js/chart.js?v=12"></script>
+<script src="js/replay.js?v=12"></script>
+<script src="js/app.js?v=12"></script>
 </body>
 </html>

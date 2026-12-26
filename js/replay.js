@@ -4,7 +4,7 @@ const Replay = (() => {
   const $ = id => document.getElementById(id);
   const pct = v => (v * 100).toFixed(1).replace('.', ',') + '%';
   const signed = v => (v >= 0 ? '+' : '') + v.toFixed(2).replace('.', ',');
-  const WINDOW = 150;
+  const WINDOW = 200;
 
   let res = null, bars = null, thr = 0.5, trades = [];
   let cursor = 0, chart = null, playTimer = null, digits = 5;
@@ -54,7 +54,7 @@ const Replay = (() => {
       }
       markers.sort((a, b) => a.time - b.time);
       chart.series.setMarkers(markers);
-      chart.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, i - from - (innerWidth < 600 ? 35 : 65)), to: i - from + 6 });
+      chart.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, i - from - chart.visible()), to: i - from + 6 });
     }
     panel();
   }

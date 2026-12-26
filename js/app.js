@@ -66,14 +66,14 @@
     const g = groupsFor(iv);
     const btn = (m, tag, cls) => `<button class="mk ${cls}" data-id="${m.id}" aria-pressed="${!!source && source.id === m.id && source.iv === iv}">
       <strong>${m.name.replace('&', '&amp;')}</strong><span>${tag}</span></button>`;
-    const block = (title, note, list, tag, cls) => list.length ? `<h3>${title}</h3>${note ? `<p class="hint">${note}</p>` : ''}
-      <div class="mks">${list.map(m => btn(m, tag(m), cls(m))).join('')}</div>` : '';
+    const block = (title, list, tag, cls) => list.length ? `<div class="group" style="--n:${list.length}"><h3>${title}</h3>
+      <div class="mks">${list.map(m => btn(m, tag(m), cls(m))).join('')}</div></div>` : '';
     $('markets').innerHTML =
-      block('Hay entrada', '', g.now, m => `${m.dir > 0 ? '▲ Compra' : '▼ Venta'} · ${pct0(m.p)}`, m => m.dir > 0 ? 'buy' : 'sell')
-      + block('Sin entrada por ahora', 'El modelo funcionó aquí en el pasado, pero hoy no ve una oportunidad clara.', g.wait, () => 'Esperar', () => '')
+      '<div class="groups">' + block('Hay entrada', g.now, m => `${m.dir > 0 ? '▲ Compra' : '▼ Venta'} · ${pct0(m.p)}`, m => m.dir > 0 ? 'buy' : 'sell')
+      + block('Sin entrada por ahora', g.wait, () => 'Esperar', () => '') + '</div>'
       + (g.out.length ? `<details class="out" ${g.now.length + g.wait.length ? '' : 'open'}><summary>Descartados (${g.out.length}): aquí el modelo no funciona</summary>
-          <div class="mks">${g.out.map(m => btn(m, 'No usar', 'off')).join('')}</div></details>` : '')
-      || '<p class="hint">No hay datos de mercado. Puedes usar los tuyos más abajo.</p>';
+          <div class="mks">${g.out.map(m => btn(m, 'No usar', 'off')).join('')}</div></details>` : '');
+    if (!summary) $('markets').innerHTML = '<p class="hint">No hay datos de mercado. Puedes usar los tuyos más abajo.</p>';
     if (source && g.out.some(m => m.id === source.id)) { const d = document.querySelector('.out'); if (d) d.open = true; }
   }
 
@@ -182,7 +182,7 @@
       chart.setLevels(kind === 'enter' ? o : null);
       chart.setBars(bars.slice(from).map((b, k) => ({ time: Number.isFinite(b.t) ? Math.floor(b.t / 1000) : (from + k) * 3600, open: b.o, high: b.h, low: b.l, close: b.c })), d);
       const len = n - from;
-      chart.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - (innerWidth < 600 ? 35 : 65)), to: len + 5 });
+      chart.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - chart.visible()), to: len + 5 });
     }
   }
 
@@ -322,7 +322,7 @@
   }
 
   function drawEquity(eq) {
-    const cv = $('equity'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = 220;
+    const cv = $('equity'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
     if (!w) return;
     cv.width = w * dpr; cv.height = h * dpr;
     const ctx = cv.getContext('2d');

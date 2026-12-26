@@ -27,6 +27,8 @@ const Chart = (() => {
     });
     return {
       chart, series,
+      // Cuántas velas caben a un tamaño cómodo según el ancho del gráfico
+      visible: () => Math.max(35, Math.min(160, Math.round(el.clientWidth / 11))),
       setBars(data, digits) {
         series.applyOptions({ priceFormat: { type: 'price', precision: digits, minMove: 1 / 10 ** digits } });
         series.setData(data);
