@@ -2,7 +2,7 @@
 
 Web estática (HTML + JavaScript, sin servidor ni dependencias) con señales, resultado histórico y repaso de operaciones en Forex, índices y oro.
 
-> Examen de las señales: el 26 de diciembre de 2026 se repitió el proceso mes a mes en el pasado, sin ver el futuro. En diario (17 mercados, 2014 a 2025) dio +19% con una peor racha del 23%; en 4 horas (4 mercados, 2016 a 2025), −34%. No cumplió los mínimos exigidos.
+> Examen de las señales: el 26 de diciembre de 2026 se repitió el proceso mes a mes en el pasado, sin ver el futuro. En diario (17 mercados, 2014 a 2025) dio +34% con una peor racha del 29%; en 4 horas (4 mercados, 2016 a 2025), −34%. No cumplió los mínimos exigidos.
 
 Qué hace:
 
