@@ -1,4 +1,4 @@
-// Repaso vela a vela del periodo de prueba del backtest: el gráfico solo enseña hasta la vela actual,
+// Repaso vela a vela de las fechas elegidas dentro de la prueba: el gráfico solo enseña hasta la vela actual,
 // el modelo (entrenado solo con el pasado) decide si entra y el resultado se descubre al avanzar.
 const Replay = (() => {
   const $ = id => document.getElementById(id);
@@ -7,6 +7,7 @@ const Replay = (() => {
   const WINDOW = 200;
 
   let res = null, bars = null, thr = 0.5, trades = [];
+  let lo = 0, hi = 0;   // primera y última vela del periodo elegido
   let cursor = 0, chart = null, playTimer = null, digits = 5;
 
   const timeOf = (i) => Number.isFinite(bars[i].t) ? Math.floor(bars[i].t / 1000) : i * 3600;
@@ -90,7 +91,7 @@ const Replay = (() => {
         <p>Lleva ${i - open.entryIdx + 1} de ${res.params.maxBars} velas como máximo.</p></div>`;
     } else if (!closing) {
       html += `<div class="reco"><div class="title">Sin entrada en esta vela</div>
-        <p>${Number.isFinite(pL) ? `Compra ${pct(pL)}, venta ${pct(pS)}. Hace falta al menos ${pct(thr)}.` : 'No hay predicción para esta vela.'}</p></div>`;
+        <p>${Math.max(pL, pS) >= thr ? 'Aquí hay una operación que empieza o acaba fuera del periodo, así que no se cuenta.' : Number.isFinite(pL) ? `Compra ${pct(pL)}, venta ${pct(pS)}. Hace falta al menos ${pct(thr)}.` : 'No hay predicción para esta vela.'}</p></div>`;
     }
 
     // Marcador: solo operaciones ya cerradas hasta esta vela
@@ -107,7 +108,7 @@ const Replay = (() => {
     $('replayNextEntry').disabled = !next;
   }
 
-  function go(i) { cursor = Math.max(res.startTest, Math.min(res.n - 1, i)); draw(); }
+  function go(i) { cursor = Math.max(lo, Math.min(hi, i)); draw(); }
 
   function nextEntry() {
     const t = trades.find(x => x.signalIdx > cursor);
@@ -120,7 +121,7 @@ const Replay = (() => {
     if (playTimer) return stop();
     $('replayPlay').textContent = 'Pausa';
     playTimer = setInterval(() => {
-      if (cursor >= res.n - 1) return stop();
+      if (cursor >= hi) return stop();
       go(cursor + 1);
       const st = stateAt(cursor);
       if (st.signal || st.closing) stop();   // se para en cada entrada y en cada resultado
@@ -128,7 +129,7 @@ const Replay = (() => {
   }
 
   function bind() {
-    $('replayStart').onclick = () => { stop(); go(res.startTest); };
+    $('replayStart').onclick = () => { stop(); go(lo); };
     $('replayPrev').onclick = () => { stop(); go(cursor - 1); };
     $('replayNext').onclick = () => { stop(); go(cursor + 1); };
     $('replayNextEntry').onclick = () => { stop(); nextEntry(); };
@@ -136,15 +137,18 @@ const Replay = (() => {
     $('replayPlay').onclick = play;
   }
 
-  // Se llama tras cada backtest y al mover el umbral
-  function update(result, allBars, threshold, selected) {
-    const fresh = res !== result;
+  // Se llama tras cada backtest, al mover el umbral y al cambiar las fechas
+  function update(result, allBars, threshold, selected, first, last) {
+    const fresh = res !== result || lo !== first || hi !== last;
+    lo = first; hi = last;
     res = result; bars = allBars; thr = threshold; trades = selected;
     digits = Signals.digits(bars[bars.length - 1].c);
     $('replay').classList.remove('hidden');
-    if (fresh) { stop(); bind(); cursor = res.startTest; }
+    if (fresh) { stop(); bind(); cursor = lo; }
     draw();
   }
 
-  return { update };
+  function hide() { stop(); $('replay').classList.add('hidden'); }
+
+  return { update, hide };
 })();

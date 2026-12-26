@@ -290,7 +290,7 @@
     renderSim();
     renderThresholdTable(base);
     renderTrades(trades);
-    Replay.update(result, bars, thr, trades);
+    renderReplay();
   }
 
   // ---------- Periodo y simulador ----------
@@ -334,7 +334,7 @@
     for (const id of ['from', 'to']) { $(id).min = isoDay(p.t0); $(id).max = isoDay(p.t1); }
     if (sync) { $('from').value = isoDay(c.t0); $('to').value = isoDay(Math.max(c.t1, 0)); }
   }
-  const pickRange = sync => { if (result) { renderRange(sync); renderPeriod(); renderSim(); } };
+  const pickRange = sync => { if (result) { renderRange(sync); renderPeriod(); renderSim(); renderReplay(); } };
   $('starts').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -359,6 +359,16 @@
     const hold = trades.reduce((s, t) => s + bars[t.exitIdx].t - bars[t.entryIdx].t, 0) / trades.length;
     const holdText = hold >= 1.5 * DAY ? `${Math.round(hold / DAY)} días` : plural(Math.max(1, Math.round(hold / 36e5)), 'hora', 'horas');
     $('period').innerHTML = `<strong>De ${monthYear(t0)} a ${monthYear(t1)}: ${lasted(ms)}.</strong> ${ms > 365 * DAY ? `Fueron unas ${Math.round(perYear)} operaciones al año` : `Fueron ${plural(trades.length, 'operación', 'operaciones')}`} y cada una duró de media ${holdText}.${range.from !== null && range.from < dayStart(first) ? ` La prueba de este mercado empieza el ${shortDate(first)}.` : ''}`;
+  }
+
+  // El repaso recorre las mismas fechas que la cuenta simulada
+  function renderReplay() {
+    const { at, t0, t1, trades } = chosen();
+    let lo = bars.findIndex((_, i) => at(i) >= t0), hi = bars.length - 1;
+    while (hi >= 0 && at(hi) > t1) hi--;
+    if (lo < 0 || hi < lo) return Replay.hide();
+    if (trades.length) lo = Math.min(lo, trades[0].signalIdx);   // la señal sale una vela antes de entrar
+    Replay.update(result, bars, thr, trades, lo, hi);
   }
 
   let sim = null, simSel = -1;   // cuenta simulada y operación señalada
