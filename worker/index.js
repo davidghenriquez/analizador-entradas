@@ -105,12 +105,15 @@ async function checkInterval(env, interval) {
     try {
       const bars = await liveBars(market, interval);
       if (bars.length < 80) return;
-      const key = `ultima:${market.id}:${interval}`;
-      const lastT = String(bars[bars.length - 1].t);
-      if (await env.ALERTAS.get(key) === lastT) return;   // esta vela ya se revisó
-      await env.ALERTAS.put(key, lastT, { expirationTtl: 30 * 86400 });
       const s = Signals.evaluate(bars, model);
-      if (s?.best) alerts.push(describe(market, interval, s));
+      if (!s?.best) return;
+      // Solo se escribe en KV cuando hay aviso, para no mandarlo dos veces si
+      // la misma vela se revisa de nuevo y no gastar el cupo gratuito de escrituras.
+      const key = `aviso:${market.id}:${interval}`;
+      const lastT = String(bars[bars.length - 1].t);
+      if (await env.ALERTAS.get(key) === lastT) return;
+      await env.ALERTAS.put(key, lastT, { expirationTtl: 30 * 86400 });
+      alerts.push(describe(market, interval, s));
     } catch (err) { errors.push(`${market.id}: ${err.message}`); }
   }));
 

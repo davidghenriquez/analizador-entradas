@@ -1,7 +1,8 @@
 // Señal en vivo: pide las velas recientes al Worker, aplica el modelo entrenado a diario
 // y muestra la probabilidad y la salida recomendada. Se refresca sola al cerrar cada vela.
 (() => {
-  const WORKER_URL = 'https://analizador-entradas.davidg-henriquez.workers.dev';
+  // Dirección del Worker propio de este proyecto. Vacía = señal en vivo desactivada.
+  const WORKER_URL = '';
   const $ = id => document.getElementById(id);
   const pct = v => (v * 100).toFixed(1) + '%';
   const signed = v => (v >= 0 ? '+' : '') + v.toFixed(2);
@@ -189,5 +190,9 @@
     status('Calculando…');
     update();
   });
-  $('liveBtn').disabled = false;
+  if (WORKER_URL) $('liveBtn').disabled = false;
+  else {
+    $('liveNotify').disabled = true;
+    status('La señal en vivo está desactivada por ahora. El backtest y el repaso vela a vela funcionan con normalidad.');
+  }
 })();
