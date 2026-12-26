@@ -49,6 +49,18 @@ const Signals = (() => {
     return out;
   }
 
+  // En divisas, Yahoo da como cierre diario el precio del principio del día. El mercado no para entre un día
+  // y otro, así que el cierre real es la apertura siguiente; en la última vela, el último precio de 1 hora.
+  // Se limita al máximo y mínimo del día para no colar el salto del fin de semana.
+  function fixForexCloses(days, hours) {
+    return days.map((b, i) => {
+      let c;
+      if (i < days.length - 1) c = days[i + 1].o;
+      else for (const h of hours) if (h.t >= b.t && h.t < b.t + INTERVAL_MS['1d']) c = h.c;
+      return c ? { ...b, c: Math.min(b.h, Math.max(b.l, c)) } : null;
+    }).filter(Boolean);
+  }
+
   // Quita la vela en curso, que aún no ha cerrado
   function closedBars(bars, interval, now = Date.now()) {
     return bars.filter(b => b.t + INTERVAL_MS[interval] <= now);
@@ -81,7 +93,7 @@ const Signals = (() => {
 
   const digits = price => price < 10 ? 5 : price < 1000 ? 3 : 1;
 
-  return { MARKETS, financing, INTERVALS, INTERVAL_MS, MAX_BARS, SL, EXITS, MIN_EV, ev, minProb, aggregate, closedBars, evaluate, digits };
+  return { MARKETS, financing, INTERVALS, INTERVAL_MS, MAX_BARS, SL, EXITS, MIN_EV, ev, minProb, aggregate, fixForexCloses, closedBars, evaluate, digits };
 })();
 
 globalThis.Signals = Signals;

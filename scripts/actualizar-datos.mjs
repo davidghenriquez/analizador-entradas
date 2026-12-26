@@ -31,7 +31,7 @@ for (const s of Signals.MARKETS) {
   try {
     const h1 = await fetchBars(s.yahoo, '1h', '730d');
     const d1 = await fetchBars(s.yahoo, '1d', '10y');
-    const sets = { '1h': h1, '4h': Signals.aggregate(h1, 4), '1d': d1 };
+    const sets = { '1h': h1, '4h': Signals.aggregate(h1, 4), '1d': s.group === 'Forex' ? Signals.fixForexCloses(d1, h1) : d1 };
     for (const [iv, all] of Object.entries(sets)) {
       const bars = Signals.closedBars(all, iv);   // sin la vela en curso
       await writeFile(`data/${s.id}_${iv}.csv`, toCSV(bars));

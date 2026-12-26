@@ -22,7 +22,7 @@ El detalle del modelo, el examen, el glosario, los datos propios y los ajustes e
 
 ### Datos
 
-- **Mercados de la lista**: velas de Yahoo Finance que GitHub Actions renueva cada día laborable. Después entrena los modelos y resume las señales en `data/senales.json`.
+- **Mercados de la lista**: velas de Yahoo Finance que GitHub Actions renueva cada día laborable. En divisas corrige el cierre diario, porque el de Yahoo es el precio del principio del día. Después entrena los modelos y resume las señales en `data/senales.json`.
 - **CSV**: exportado de MetaTrader 4/5 (Centro de históricos, Exportar), de TradingView (Exportar datos del gráfico) o cualquier archivo con columnas fecha, apertura, máximo, mínimo y cierre. Acepta separadores `,` `;` o tabulador y cabeceras en inglés o español.
 - **Twelve Data**: descarga directa con una clave API gratuita (máximo 5000 velas). La clave se guarda solo en tu navegador.
 - **Ejemplo**: serie sintética para probar la herramienta.

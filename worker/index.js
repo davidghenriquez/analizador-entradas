@@ -29,6 +29,7 @@ async function liveBars(market, interval) {
   const [yi, range] = RANGE[interval];
   let { bars, session } = await yahoo(market.yahoo, yi, range);
   if (interval === '4h') bars = Signals.aggregate(bars, 4);
+  if (interval === '1d' && market.group === 'Forex') bars = Signals.fixForexCloses(bars, (await yahoo(market.yahoo, '1h', '5d')).bars);
   if (interval === '1d' && session && bars.length) {
     // Yahoo fecha la vela diaria a la apertura: la de hoy está cerrada si la sesión ya terminó
     const last = bars[bars.length - 1];

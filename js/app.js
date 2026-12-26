@@ -258,7 +258,7 @@
     const reasons = chk.fails.map(f => (WHY.find(([re]) => re.test(f)) || [0, f])[1]);
     $('trustBody').innerHTML = m.n ? `<p class="status ${chk.edge ? 'good' : 'bad'}">${chk.edge ? '✓ Pasa el filtro' : '✕ No pasa el filtro'}</p>
       ${chk.edge ? '' : `<p class="hint">Motivo: ${reasons.join('; ')}.</p>`}
-      <h3>Aciertos</h3>
+      <h3>Aciertos en toda la prueba</h3>
       <div class="bars">
         ${[['Modelo', m.winRate, m.winRate > be ? 'good' : 'bad'], ['Entrando siempre', base.winRate, ''], ['Mínimo para no perder', be, 'need']]
           .map(([k, v, c]) => `<div class="bar"><span>${k}</span><strong>${pct(v)}</strong><div><i class="${c}" style="width:${(v * 100).toFixed(1)}%"></i></div></div>`).join('')}
@@ -285,6 +285,7 @@
     ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
     $('verdict').textContent = `AUC: ${num(chk.auc, 3)}; con 0,5 el modelo no distingue nada.${chk.fails.length ? ` No pasa el filtro: ${chk.fails.join('; ')}.` : ' Pasa el filtro.'}`;
 
+    renderRange();
     renderPeriod();
     renderSim();
     renderThresholdTable(base);
@@ -311,21 +312,61 @@
     return { dated, at, t0: at(Math.max(0, from)), t1: at(bars.length - 1) };
   }
 
+  // Fechas elegidas para la cuenta simulada. Se mantienen al cambiar de mercado; null = sin límite.
+  const range = { from: null, to: null };
+  const isoDay = t => new Date(t).toISOString().slice(0, 10), dayStart = t => Math.floor(t / DAY) * DAY;
+  function chosen() {
+    const p = period();
+    if (!p.dated) return { ...p, trades: last.trades };
+    const first = p.t0, t0 = Math.max(p.t0, range.from ?? p.t0), t1 = Math.min(p.t1, range.to === null ? p.t1 : range.to + DAY - 1);
+    // Solo operaciones abiertas y cerradas dentro de las fechas
+    return { ...p, first, t0, t1, trades: last.trades.filter(t => bars[t.entryIdx].t >= t0 && bars[t.exitIdx].t <= t1) };
+  }
+  function renderRange(sync = true) {
+    const p = period();
+    show('range', p.dated);
+    if (!p.dated) return;
+    const years = [];
+    for (let y = new Date(p.t0).getUTCFullYear() + 1; y <= new Date(p.t1).getUTCFullYear(); y++) years.push(y);
+    $('starts').innerHTML = [['', 'Todo'], ...years.map(y => [y, y])].map(([y, name]) =>
+      `<button data-y="${y}" aria-pressed="${range.to === null && range.from === (y === '' ? null : Date.UTC(y, 0, 1))}">${name}</button>`).join('');
+    const c = chosen();
+    for (const id of ['from', 'to']) { $(id).min = isoDay(p.t0); $(id).max = isoDay(p.t1); }
+    if (sync) { $('from').value = isoDay(c.t0); $('to').value = isoDay(Math.max(c.t1, 0)); }
+  }
+  const pickRange = sync => { if (result) { renderRange(sync); renderPeriod(); renderSim(); } };
+  $('starts').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    range.from = b.dataset.y ? Date.UTC(+b.dataset.y, 0, 1) : null; range.to = null;
+    pickRange(true);
+    $('starts').querySelector(`[data-y="${b.dataset.y}"]`).focus();
+  });
+  for (const id of ['from', 'to']) {
+    // Mientras se escribe la fecha no se toca la casilla
+    $(id).addEventListener('input', () => {
+      const v = $(id).valueAsNumber, p = period();
+      range[id] = !Number.isFinite(v) || (id === 'from' ? v <= dayStart(p.t0) : v >= dayStart(p.t1)) ? null : v;
+      pickRange(false);
+    });
+    $(id).addEventListener('blur', () => { if (result && (!$(id).value || !$(id).validity.valid)) renderRange(); });
+  }
+
   function renderPeriod() {
-    const { trades } = last, { dated, t0, t1 } = period();
+    const { dated, first, t0, t1, trades } = chosen();
     if (!dated || !trades.length) { $('period').textContent = ''; return; }
     const ms = t1 - t0, perYear = trades.length / (ms / DAY / 365.25);
     const hold = trades.reduce((s, t) => s + bars[t.exitIdx].t - bars[t.entryIdx].t, 0) / trades.length;
     const holdText = hold >= 1.5 * DAY ? `${Math.round(hold / DAY)} días` : plural(Math.max(1, Math.round(hold / 36e5)), 'hora', 'horas');
-    $('period').innerHTML = `<strong>De ${monthYear(t0)} a ${monthYear(t1)}: ${lasted(ms)}.</strong> ${ms > 365 * DAY ? `Fueron unas ${Math.round(perYear)} operaciones al año` : `Fueron ${plural(trades.length, 'operación', 'operaciones')}`} y cada una duró de media ${holdText}.`;
+    $('period').innerHTML = `<strong>De ${monthYear(t0)} a ${monthYear(t1)}: ${lasted(ms)}.</strong> ${ms > 365 * DAY ? `Fueron unas ${Math.round(perYear)} operaciones al año` : `Fueron ${plural(trades.length, 'operación', 'operaciones')}`} y cada una duró de media ${holdText}.${range.from !== null && range.from < dayStart(first) ? ` La prueba de este mercado empieza el ${shortDate(first)}.` : ''}`;
   }
 
   let sim = null, simSel = -1;   // cuenta simulada y operación señalada
   function renderSim() {
-    const cap = +$('capital').value, risk = +$('risk').value, { trades } = last, p = period();
+    const cap = +$('capital').value, risk = +$('risk').value, p = chosen(), { trades } = p;
     sim = null; simSel = -1;
     const problem = !(cap > 0) ? 'Escribe el capital inicial.' : !(risk > 0) ? 'Escribe cuánto arriesgas en cada operación.'
-      : risk > cap ? 'El riesgo por operación es mayor que el capital inicial.' : !trades.length ? 'No hay operaciones que simular.' : '';
+      : risk > cap ? 'El riesgo por operación es mayor que el capital inicial.' : p.t1 < p.t0 ? 'No hay datos entre esas fechas.' : !trades.length ? 'No hubo operaciones entre esas fechas.' : '';
     show('simBody', !problem);
     if (problem) { $('simText').textContent = problem; return; }
 
@@ -505,7 +546,7 @@
     ctx.beginPath(); ctx.moveTo(pad.l, y(cap)); ctx.lineTo(w - pad.r, y(cap)); ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath(); ctx.moveTo(pad.l, yb(0)); ctx.lineTo(w - pad.r, yb(0)); ctx.stroke();
 
-    const bw = Math.max(1.5, Math.min(8, 0.6 * (w - pad.l - pad.r) / rows.length));
+    const bw = Math.max(2, Math.min(18, 0.72 * (w - pad.l - pad.r) / rows.length));
     rows.forEach((r, i) => {
       ctx.globalAlpha = simSel < 0 || i === simSel ? 1 : 0.35;
       ctx.fillStyle = col(r.gain > 0 ? '--good' : '--bad');

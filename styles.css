@@ -120,8 +120,16 @@ canvas { width: 100%; height: 340px; display: block; touch-action: pan-y; cursor
 .bar i.good { background: var(--good); }
 .bar i.bad { background: var(--bad); }
 .bar i.need { background: var(--line); }
-#period { margin-top: 1rem; }
-.busy .trust-money, .busy #period { display: none; }
+.range { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; margin-top: 0.9rem; }
+.range .risk input { width: auto; text-align: left; }
+.starts { display: flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.starts button { background: transparent; color: var(--text); border: 0; border-radius: 0; padding: 0.4rem 0.85rem; }
+.starts button + button { border-left: 1px solid var(--border); }
+.starts button:hover { background: var(--sunk); }
+.starts button[aria-pressed=true] { background: var(--ink); color: var(--on-ink); }
+.starts button:focus-visible { outline-offset: -3px; }
+#period { margin-top: 0.7rem; }
+.busy .trust-money { display: none; }
 
 /* Repaso */
 .replay-main { margin: 0.6rem 0 0.9rem; }
@@ -193,7 +201,9 @@ tr.best td { background: color-mix(in srgb, var(--good) 12%, transparent); }
   .metrics { display: grid; grid-template-columns: 1fr 1fr; }
   .metrics > div, .metrics > div:first-child { padding: 0; border: 0; }
   .readout { min-height: 3em; }
-  .inputs { width: 100%; }
+  .inputs, .range { width: 100%; }
+  .starts { width: 100%; }
+  .starts button { flex: 1; padding: 0.4rem 0.3rem; }
   .risk { width: 100%; justify-content: space-between; }
   .replay-controls button { flex: 1 1 40%; }
   #exam th, #exam td { white-space: normal; padding: 0.45rem 0.25rem; font-size: 0.85rem; }
