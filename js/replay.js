@@ -13,10 +13,13 @@ const Replay = (() => {
   const timeOf = (i) => Number.isFinite(bars[i].t) ? Math.floor(bars[i].t / 1000) : i * 3600;
   const fmt = i => Number.isFinite(bars[i].t) ? new Date(bars[i].t).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) + (bars[i].t % 864e5 ? ', ' + new Date(bars[i].t).toISOString().slice(11, 16) + ' UTC' : '') : `vela ${i}`;
 
+  // Take profit dinámico ya tocado en la vela actual
+  const following = t => t.touchIdx <= cursor;
+
   function levels(t) {
     const a = res.prep.feats.atr[t.signalIdx], p = res.params;
-    // Con stop dinámico, el que queda puesto al cierre de la vela actual
-    if (t.stops) return { stop: t.stops[Math.max(0, cursor - t.entryIdx + 1)] };
+    // Tocado el take profit, queda solo el cierre por retroceso puesto al final de la vela actual
+    if (following(t)) return { stop: t.stops[cursor - t.touchIdx] };
     return { stop: t.entry - t.dir * p.sl * a, target: t.entry + t.dir * p.tp * a };
   }
 
@@ -39,7 +42,7 @@ const Replay = (() => {
     if (chart) {
       const from = Math.max(0, i - WINDOW);
       const t = stateAt(i).active;
-      chart.setLevels(t ? { entry: t.entry, ...levels(t) } : null);
+      chart.setLevels(t ? { entry: t.entry, ...levels(t), stopName: following(t) ? 'Cierra en' : undefined } : null);
       chart.setBars(bars.slice(from, i + 1).map((b, k) => ({ time: timeOf(from + k), open: b.o, high: b.h, low: b.l, close: b.c })), digits);
 
       // Marcas: entradas ya ejecutadas y salidas ya ocurridas (nunca el futuro)
@@ -71,7 +74,7 @@ const Replay = (() => {
 
     if (closing) {
       const t = closing;
-      const why = { TP: 'Llegó al take profit', SL: 'Saltó el stop loss', Dinámico: 'Saltó el stop dinámico', Tiempo: `Se cerró al pasar ${res.params.maxBars} velas` }[t.reason];
+      const why = { TP: 'Llegó al take profit', SL: 'Saltó el stop loss', Retroceso: 'Tocó el take profit y luego retrocedió', Fin: 'Tocó el take profit y seguía abierta al acabar los datos', Tiempo: `Se cerró al pasar ${res.params.maxBars} velas` }[t.reason];
       const amount = `${signed(Math.abs(t.r)).replace('+', '')} veces lo arriesgado`;
       const detail = `${why}. Entró en ${price(t.entry)} y salió en ${price(t.exit)}, tras ${t.exitIdx - t.entryIdx + 1} velas.`;
       // Si en la misma vela hay una entrada nueva, el resultado anterior queda en una línea
@@ -85,16 +88,16 @@ const Replay = (() => {
         <div class="levels">
           <div><span>Entrada</span><strong>${price(t.entry)}</strong></div>
           <div class="l-bad"><span>Stop loss</span><strong>${price(lv.stop)}</strong></div>
-          ${t.stops ? '' : `<div class="l-good"><span>Take profit</span><strong>${price(lv.target)}</strong></div>`}
+          <div class="l-good"><span>Take profit</span><strong>${price(lv.target)}</strong></div>
         </div>
         </div>`;
     } else if (open) {
       html += `<div class="reco"><div class="title">Operación en marcha: ${side(open)}</div>
-        <p>Lleva ${i - open.entryIdx + 1} de ${res.params.maxBars} velas como máximo.</p>${open.stops ? `
+        ${following(open) ? `<p>Ya tocó el take profit. Lleva ${i - open.entryIdx + 1} velas y cierra si retrocede hasta el precio marcado.</p>
         <div class="levels">
           <div><span>Entrada</span><strong>${price(open.entry)}</strong></div>
-          <div class="l-bad"><span>Stop dinámico ahora</span><strong>${price(levels(open).stop)}</strong></div>
-        </div>` : ''}</div>`;
+          <div class="l-good"><span>Cierra en</span><strong>${price(levels(open).stop)}</strong></div>
+        </div>` : `<p>Lleva ${i - open.entryIdx + 1} de ${res.params.maxBars} velas como máximo.</p>`}</div>`;
     } else if (!closing) {
       html += `<div class="reco"><div class="title">Sin entrada en esta vela</div>
         <p>${Math.max(pL, pS) >= thr ? 'Aquí hay una operación que empieza o acaba fuera del periodo, así que no se cuenta.' : Number.isFinite(pL) ? `Compra ${pct(pL)}, venta ${pct(pS)}. Hace falta al menos ${pct(thr)}.` : 'No hay predicción para esta vela.'}</p></div>`;

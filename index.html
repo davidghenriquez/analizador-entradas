@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
 <header class="top">
@@ -38,7 +38,8 @@
     <div class="head">
       <h2>Resultado histórico</h2>
       <div class="inputs">
-        <button class="toggle" data-trail aria-pressed="false">Stop dinámico</button>
+        <button class="toggle" data-trail aria-pressed="false">Take profit dinámico</button>
+        <label class="risk hidden" id="backBox">Cierra si retrocede <span><input id="back" type="number" inputmode="decimal" min="0" step="any"> puntos</span></label>
         <label class="risk">Capital inicial <span><input id="capital" type="number" inputmode="decimal" min="1" step="100" value="1000"> €</span></label>
         <label class="risk">Riesgo por operación <span><input id="risk" type="number" inputmode="decimal" min="1" step="1" value="10"> €</span></label>
       </div>
@@ -49,7 +50,7 @@
         <label class="risk">Desde <input id="from" type="date"></label>
         <label class="risk">Hasta <input id="to" type="date"></label>
       </div>
-      <p class="hint hidden" id="trailNote">Con stop dinámico no hay take profit: al cierre de cada vela, el stop loss sigue al mejor precio y nunca retrocede. La señal y su probabilidad siguen calculadas con take profit fijo.</p>
+      <p class="hint hidden" id="trailNote"></p>
       <p class="hint" id="period"></p>
       <p id="simText" aria-live="polite"></p>
       <div id="simBody">
@@ -65,7 +66,7 @@
   </section>
 
   <section class="card hidden" id="replay">
-    <div class="head"><h2>Repaso de operaciones</h2><button class="toggle" data-trail aria-pressed="false">Stop dinámico</button></div>
+    <div class="head"><h2>Repaso de operaciones</h2><button class="toggle" data-trail aria-pressed="false">Take profit dinámico</button></div>
     <div class="replay-main">
       <button id="replayNextEntry">Siguiente entrada</button>
       <button id="replayResult" class="hidden">Ver cómo acabó</button>
@@ -139,7 +140,7 @@
       <dt>Compra y venta</dt><dd>Con una compra ganas si el precio sube. Con una venta ganas si baja.</dd>
       <dt>Stop loss</dt><dd>El precio al que cierras perdiendo, para limitar la pérdida. Si el precio salta de golpe se cierra peor: en el examen pasó en 1 de cada 9 stops.</dd>
       <dt>Take profit</dt><dd>El precio al que cierras ganando.</dd>
-      <dt>Stop dinámico</dt><dd>También llamado trailing stop o follow profit. El stop loss va detrás del precio cuando la operación va a favor, a la misma distancia que al empezar, y nunca retrocede. Sustituye al take profit; el cierre por tiempo se mantiene.</dd>
+      <dt>Take profit dinámico</dt><dd>También llamado follow profit. Al tocar el take profit la operación no se cierra: sigue abierta, sin límite de tiempo, hasta que el precio retrocede los puntos que elijas desde el mejor precio alcanzado. Hasta tocarlo, el stop loss y el cierre por tiempo funcionan igual.</dd>
       <dt>Probabilidad</dt><dd>Cuántas de cada 100 entradas parecidas calcula el modelo que acabarían ganando.</dd>
       <dt>Mínimo para no perder</dt><dd>Cuántas veces hay que acertar para quedarse a cero, según lo que de verdad ganó y perdió cada operación en la prueba.</dd>
       <dt>Pasar el filtro</dt><dd>La prueba con el pasado da ganancia, mejora a entrar siempre y es positiva en al menos 3 de 4 periodos. Con precios barajados, sin ningún patrón, lo pasa un 15% de los casos en diario.</dd>
@@ -203,13 +204,13 @@
 </div>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="js/indicators.js?v=18"></script>
-<script src="js/model.js?v=18"></script>
-<script src="js/backtest.js?v=18"></script>
-<script src="js/data.js?v=18"></script>
-<script src="js/signals.js?v=18"></script>
-<script src="js/chart.js?v=18"></script>
-<script src="js/replay.js?v=18"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/indicators.js?v=19"></script>
+<script src="js/model.js?v=19"></script>
+<script src="js/backtest.js?v=19"></script>
+<script src="js/data.js?v=19"></script>
+<script src="js/signals.js?v=19"></script>
+<script src="js/chart.js?v=19"></script>
+<script src="js/replay.js?v=19"></script>
+<script src="js/app.js?v=19"></script>
 </body>
 </html>

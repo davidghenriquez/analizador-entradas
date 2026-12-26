@@ -63,9 +63,9 @@ const Backtest = (() => {
     return { prep, probL, probS, startTest, skipped, current, weights, models, params: p, n };
   }
 
-  // Las mismas predicciones, pero saliendo con stop dinámico en vez de take profit
-  function withTrailing(res, bars) {
-    const p = { ...res.params, trail: true }, { feats } = res.prep;
+  // Las mismas predicciones, pero con take profit dinámico: cierra si retrocede `back` (en precio) tras tocarlo
+  function withTrailing(res, bars, back) {
+    const p = { ...res.params, trail: back }, { feats } = res.prep;
     const out = dir => bars.map((_, i) => feats.X[i] ? Model.simulate(bars, i, dir, feats.atr[i], p) : null);
     return { ...res, params: p, prep: { feats, outL: out(1), outS: out(-1) } };
   }

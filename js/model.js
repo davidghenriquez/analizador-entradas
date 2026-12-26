@@ -37,42 +37,61 @@ const Model = (() => {
     return { X, atr, names: FEATURE_NAMES };
   }
 
-  // Con p.trail no hay take profit: al cierre de cada vela el stop se acerca al mejor precio alcanzado,
-  // siempre a la distancia inicial, y nunca retrocede. stops[j] es el stop vigente en la vela e + j.
   // Simula una entrada decidida al cierre de la vela i y ejecutada en la apertura de i+1.
   // dir = 1 largo, -1 corto. Devuelve null si no hay velas suficientes para resolverla.
+  // Con p.trail (distancia en precio), tocar el take profit no cierra: desde ahí se sigue el precio.
   function simulate(bars, i, dir, a, p) {
     const e = i + 1;
     const last = e + p.maxBars - 1;
     if (last >= bars.length || !(a > 0)) return null;
     const entry = bars[e].o + dir * p.cost;
     const dist = p.sl * a;
-    const sl0 = entry - dir * dist, stops = p.trail ? [sl0] : undefined;
-    let sl = sl0;
+    const sl = entry - dir * dist;
     const tp = entry + dir * p.tp * a;
 
     for (let k = e; k <= last; k++) {
       const b = bars[k];
       const hitSL = dir > 0 ? b.l <= sl : b.h >= sl;
-      const hitTP = !p.trail && (dir > 0 ? b.h >= tp : b.l <= tp);
+      const hitTP = dir > 0 ? b.h >= tp : b.l <= tp;
       if (hitSL) {
         // Si en la misma vela se tocan SL y TP, se asume lo peor (SL). Con gap, se sale a la apertura.
         const gap = k > e && (dir > 0 ? b.o < sl : b.o > sl);
         const exit = gap ? b.o : sl;
-        return { dir, entryIdx: e, exitIdx: k, entry, exit, r: dir * (exit - entry) / dist, reason: sl === sl0 ? 'SL' : 'Dinámico', stops };
+        return { dir, entryIdx: e, exitIdx: k, entry, exit, r: dir * (exit - entry) / dist, reason: 'SL' };
       }
       if (hitTP) {
         const gap = k > e && (dir > 0 ? b.o > tp : b.o < tp);
         const exit = gap ? b.o : tp;
+        if (p.trail > 0) return follow(bars, { dir, entryIdx: e, entry, touchIdx: k }, exit, sl, dist, p.trail);
         return { dir, entryIdx: e, exitIdx: k, entry, exit, r: dir * (exit - entry) / dist, reason: 'TP' };
-      }
-      if (p.trail && k < last) {
-        sl = dir > 0 ? Math.max(sl, b.h - dist) : Math.min(sl, b.l + dist);
-        stops.push(sl);
       }
     }
     const exit = bars[last].c;
-    return { dir, entryIdx: e, exitIdx: last, entry, exit, r: dir * (exit - entry) / dist, reason: 'Tiempo', stops };
+    return { dir, entryIdx: e, exitIdx: last, entry, exit, r: dir * (exit - entry) / dist, reason: 'Tiempo' };
+  }
+
+  // Tocado el take profit, solo se cierra si el precio retrocede `back` desde el mejor alcanzado, sin límite de
+  // tiempo. El stop loss inicial sigue puesto. stops[j] es el cierre que queda puesto tras la vela touchIdx + j.
+  function follow(bars, t, touch, sl, dist, back) {
+    const { dir } = t, up = (x, y) => dir > 0 ? Math.max(x, y) : Math.min(x, y);
+    const stops = [];
+    const done = (k, exit, reason) => ({ ...t, exitIdx: k, exit, r: dir * (exit - t.entry) / dist, reason, stops });
+    let best = touch, stop = up(sl, best - dir * back);
+    for (let k = t.touchIdx; k < bars.length; k++) {
+      const b = bars[k], top = dir > 0 ? b.h : b.l, low = dir > 0 ? b.l : b.h;
+      if (k > t.touchIdx) {
+        if (dir * (b.o - stop) <= 0) return done(k, b.o, 'Retroceso');
+        if (dir * (low - stop) <= 0) return done(k, stop, 'Retroceso');
+        best = up(best, b.o);
+      }
+      // Si la vela cierra a esa distancia de su extremo, el retroceso ocurrió dentro. No se sabe desde qué punto:
+      // se asume lo peor, que fue nada más empezar a seguir el precio.
+      const next = up(best, top);
+      if (dir * (b.c - (next - dir * back)) <= 0) return done(k, up(up(sl, best - dir * back), low), 'Retroceso');
+      best = next; stop = up(sl, best - dir * back);
+      stops.push(stop);
+    }
+    return done(bars.length - 1, bars[bars.length - 1].c, 'Fin');
   }
 
   // Regresión logística con regularización L2 y descenso de gradiente (Adam).

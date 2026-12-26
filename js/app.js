@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const IV_NAME = { '1h': '1 hora', '4h': '4 horas', '1d': 'diario' };
 
-  let tested = null;     // prueba con take profit fijo; result es la misma o su versión con stop dinámico
+  let tested = null;     // prueba con take profit fijo; result es la misma o su versión con take profit dinámico
   let bars = null, result = null, thr = 0.44;
   let iv = '1d';
   let source = null;     // { name, id?, iv? }: id solo en los mercados de la lista
@@ -221,6 +221,8 @@
     const res = Backtest.run(bars, p);
     if (my !== job) return;
     tested = res;
+    loadBack();
+    showTrail();
     applyTrail();
     thr = minProb(p);
     $('thr').value = thr;
@@ -232,23 +234,42 @@
     renderWeights();
   }
 
-  // Stop dinámico: mismas entradas del modelo, otra salida
-  let trail = store.get('trail') === '1';
+  // Take profit dinámico: mismas entradas del modelo, otra salida
+  let trail = store.get('followProfit') === '1';
   const trailBtns = document.querySelectorAll('[data-trail]');
+  // Un punto: 0,0001 en divisas, 0,01 en las cotizadas en yenes y 1 en índices y oro
+  const pointSize = () => { const c = bars[bars.length - 1].c; return c < 10 ? 0.0001 : c < 1000 ? 0.01 : 1; };
+  const backKey = () => source.id ? `followProfit:${source.id}:${source.iv}` : null;
+  // Cada mercado recuerda sus puntos; de inicio, la mitad de lo que se mueve en una vela
+  function loadBack() {
+    const atr = tested.prep.feats.atr.findLast(Number.isFinite) / 2 / pointSize(), unit = 10 ** Math.max(0, Math.floor(Math.log10(atr)) - 1);
+    $('back').value = (backKey() && store.get(backKey())) || Math.max(1, Math.round(atr / unit) * unit);
+  }
   function applyTrail() {
-    result = trail ? tested.trailing ||= Backtest.withTrailing(tested, bars) : tested;
+    const back = +$('back').value * pointSize();
+    if (!trail || !(back > 0)) result = tested;
+    else if (!tested.trailing || tested.trailing.params.trail !== back) result = tested.trailing = Backtest.withTrailing(tested, bars, back);
+    else result = tested.trailing;
   }
   function showTrail() {
     trailBtns.forEach(b => b.setAttribute('aria-pressed', trail));
-    show('trailNote', trail);
+    show('trailNote', trail); show('backBox', trail);
+    if (!trail || !tested || !bars) return;
+    const n = +$('back').value;
+    $('trailNote').textContent = n > 0
+      ? `Al tocar el take profit la operación sigue abierta y solo cierra si retrocede ${plural(n, 'punto', 'puntos')} desde el mejor precio (1 punto = ${String(pointSize()).replace('.', ',')}). La señal y su probabilidad siguen calculadas con take profit fijo.`
+      : 'Escribe cuántos puntos puede retroceder. Mientras tanto se usa el take profit fijo.';
   }
+  const updateTrail = () => { showTrail(); if (result) { applyTrail(); renderResults(); } };
   trailBtns.forEach(b => b.addEventListener('click', () => {
     trail = !trail;
-    store.set('trail', trail ? '1' : '0');
-    showTrail();
-    if (result) { applyTrail(); renderResults(); }
+    store.set('followProfit', trail ? '1' : '0');
+    updateTrail();
   }));
-  showTrail();
+  $('back').addEventListener('input', () => {
+    if (backKey() && +$('back').value > 0) store.set(backKey(), $('back').value);
+    updateTrail();
+  });
 
   $('thr').addEventListener('input', () => { if (result) { thr = +$('thr').value; renderResults(); } });
   $('risk').value = store.get('risk') || 10;
@@ -276,7 +297,7 @@
       [/tramos positivos/, chk.positiveBlocks ? `solo ganó en ${chk.positiveBlocks} de los 4 periodos probados` : 'no ganó en ninguno de los 4 periodos probados'],
     ];
     const reasons = chk.fails.map(f => (WHY.find(([re]) => re.test(f)) || [0, f])[1]);
-    $('trustBody').innerHTML = m.n ? `<p class="status ${chk.edge ? 'good' : 'bad'}">${chk.edge ? '✓ Pasa el filtro' : '✕ No pasa el filtro'}${trail ? ' con stop dinámico' : ''}</p>
+    $('trustBody').innerHTML = m.n ? `<p class="status ${chk.edge ? 'good' : 'bad'}">${chk.edge ? '✓ Pasa el filtro' : '✕ No pasa el filtro'}${p.trail ? ' con take profit dinámico' : ''}</p>
       ${chk.edge ? '' : `<p class="hint">Motivo: ${reasons.join('; ')}.</p>`}
       <h3>Aciertos en toda la prueba</h3>
       <div class="bars">
@@ -497,7 +518,7 @@
   }
 
   function renderTrades(trades) {
-    const d = priceDigits(), WHY = { TP: 'Take profit', SL: 'Stop loss', Dinámico: 'Stop dinámico' };
+    const d = priceDigits(), WHY = { TP: 'Take profit', SL: 'Stop loss', Retroceso: 'Retroceso', Fin: 'Fin de los datos' };
     $('tradesTable').innerHTML = `<tr><th>Entrada</th><th>Dirección</th><th>Prob.</th><th>Precio entrada</th><th>Precio salida</th><th>Salida por</th><th>R</th></tr>`
       + (trades.slice(-30).reverse().map(t => `<tr><td>${fmtDate(bars[t.entryIdx].t)}</td>
         <td>${t.dir > 0 ? 'Compra' : 'Venta'}</td><td>${pct(t.prob)}</td><td>${t.entry.toFixed(d)}</td><td>${t.exit.toFixed(d)}</td>
