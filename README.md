@@ -8,10 +8,18 @@ Web estática (HTML + JavaScript, sin servidor ni dependencias) para analizar en
 
 ## Uso
 
-Abre `index.html` en el navegador o la versión publicada en GitHub Pages.
+Abre la versión publicada en GitHub Pages, o la carpeta con cualquier servidor web local. La página responde a cuatro preguntas:
+
+1. **¿Qué mercado quieres mirar?** Los mercados salen agrupados: con entrada, sin entrada por ahora y descartados.
+2. **¿Entro o no?** La decisión con la última vela guardada, con entrada, stop loss y take profit.
+3. **¿Me puedo fiar?** El resultado de la prueba con datos que el modelo no había visto.
+4. **Practica con el pasado.** Las operaciones una a una, sin saber cómo acaban.
+
+Los números completos, los datos propios y los ajustes están plegados al final.
 
 ### Datos
 
+- **Mercados de la lista**: velas de Yahoo Finance que GitHub Actions renueva cada día laborable. Después entrena los modelos y resume las señales en `data/senales.json`.
 - **CSV**: exportado de MetaTrader 4/5 (Centro de históricos, Exportar), de TradingView (Exportar datos del gráfico) o cualquier archivo con columnas fecha, apertura, máximo, mínimo y cierre. Acepta separadores `,` `;` o tabulador y cabeceras en inglés o español.
 - **Twelve Data**: descarga directa con una clave API gratuita (máximo 5000 velas). La clave se guarda solo en tu navegador.
 - **Ejemplo**: serie sintética para probar la herramienta.

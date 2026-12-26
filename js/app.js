@@ -1,10 +1,21 @@
 (() => {
   const $ = id => document.getElementById(id);
-  let bars = null, result = null;
+  const IV_NAME = { '1h': '1 hora', '4h': '4 horas', '1d': 'diario' };
 
-  const pct = v => Number.isFinite(v) ? (v * 100).toFixed(1) + '%' : '–';
-  const num = (v, d = 2) => Number.isFinite(v) ? v.toFixed(d) : (v === Infinity ? '∞' : '–');
-  const signed = (v, d = 2) => Number.isFinite(v) ? (v > 0 ? '+' : '') + v.toFixed(d) : '–';
+  let bars = null, result = null, thr = 0.44;
+  let iv = '1d';
+  let source = null;     // { name, id?, iv? }: id solo en los mercados de la lista
+  let summary = null;    // data/senales.json
+  let marketIndex = null;
+  const models = {};
+  let job = 0;           // descarta cálculos antiguos si se cambia de mercado a mitad
+
+  const pct = v => Number.isFinite(v) ? (v * 100).toFixed(1).replace('.', ',') + '%' : '–';
+  const pct0 = v => Number.isFinite(v) ? Math.round(v * 100) + '%' : '–';
+  const num = (v, d = 2) => Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : (v === Infinity ? '∞' : '–');
+  const signed = (v, d = 2) => Number.isFinite(v) ? (v > 0 ? '+' : '') + num(v, d) : '–';
+  const euros = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString('es-ES', { maximumFractionDigits: 0 }) + ' €';
+  const priceDigits = () => Signals.digits(bars[bars.length - 1].c);
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } },
@@ -12,324 +23,406 @@
 
   function fmtDate(t) {
     if (!Number.isFinite(t)) return '–';
-    const d = new Date(t);
-    const day = d.toISOString().slice(0, 10);
+    const d = new Date(t), day = d.toISOString().slice(0, 10);
     return d.getUTCHours() || d.getUTCMinutes() ? `${day} ${d.toISOString().slice(11, 16)}` : day;
   }
-  function priceDigits() {
-    const c = bars[bars.length - 1].c;
-    return c < 10 ? 5 : c < 1000 ? 3 : 2;
+  function longDate(t, withHour) {
+    if (!Number.isFinite(t)) return 'sin fecha';
+    const day = new Date(t).toLocaleDateString('es-ES', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+    return withHour ? `${day}, ${new Date(t).toISOString().slice(11, 16)} UTC` : day;
   }
-
-  // ---------- Datos ----------
-  document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
-    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== tab.dataset.tab));
-  }));
-
-  function setData(newBars, label) {
-    if (newBars.length < 500) throw new Error(`Solo hay ${newBars.length} velas. Hacen falta al menos 500, mejor más de 2000.`);
-    bars = newBars;
-    result = null;
-    currentMarket = null;
-    $('results').classList.add('hidden');
-    $('signal').classList.add('hidden');
-    $('replay').classList.add('hidden');
-    $('runBtn').disabled = false;
-    info('dataInfo', `${label}: ${bars.length} velas, del ${fmtDate(bars[0].t)} al ${fmtDate(bars[bars.length - 1].t)}.`);
-  }
-
   function info(id, msg, isError) {
-    const el = $(id);
-    el.textContent = msg;
-    el.classList.toggle('error', !!isError);
+    $(id).textContent = msg;
+    $(id).classList.toggle('error', !!isError);
+  }
+  const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
+  const getJSON = async url => {
+    const r = await fetch(url, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`No se ha podido cargar ${url}`);
+    return r.json();
+  };
+  // Deja que el navegador pinte antes de un cálculo largo
+  const paint = () => new Promise(r => setTimeout(r, 30));
+
+  // ---------- 1. Elegir mercado ----------
+  function groupsFor(interval) {
+    const s = (summary && summary[interval]) || {};
+    const g = { now: [], wait: [], out: [] };
+    for (const m of Signals.MARKETS) {
+      const x = s[m.id];
+      if (!x) continue;
+      (x.dir ? g.now : x.edge ? g.wait : g.out).push({ ...m, ...x });
+    }
+    return g;
   }
 
-  $('csvFile').addEventListener('change', async e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    try { setData(Data.parseCSV(await file.text()), file.name); }
-    catch (err) { info('dataInfo', err.message, true); }
+  function renderMarkets() {
+    document.querySelectorAll('#ivSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.iv === iv)));
+    $('ivHint').textContent = {
+      '1d': 'Cada vela es un día. Es la opción más útil aquí, porque los datos se renuevan una vez al día.',
+      '4h': 'Cada vela son 4 horas. Los datos se renuevan una vez al día, así que la señal puede haber caducado.',
+      '1h': 'Cada vela es una hora. Los datos se renuevan una vez al día, así que la señal estará caducada: sirve para estudiar.',
+    }[iv];
+    const g = groupsFor(iv);
+    const btn = (m, tag, cls) => `<button class="mk ${cls}" data-id="${m.id}" aria-pressed="${!!source && source.id === m.id && source.iv === iv}">
+      <strong>${m.name.replace('&', '&amp;')}</strong><span>${tag}</span></button>`;
+    const block = (title, note, list, tag, cls) => list.length ? `<h3>${title}</h3>${note ? `<p class="hint">${note}</p>` : ''}
+      <div class="mks">${list.map(m => btn(m, tag(m), cls(m))).join('')}</div>` : '';
+    $('markets').innerHTML =
+      block('Hay entrada', '', g.now, m => `${m.dir > 0 ? '▲ Compra' : '▼ Venta'} · ${pct0(m.p)}`, m => m.dir > 0 ? 'buy' : 'sell')
+      + block('Sin entrada por ahora', 'El modelo funcionó aquí en el pasado, pero hoy no ve una oportunidad clara.', g.wait, () => 'Esperar', () => '')
+      + (g.out.length ? `<details class="out" ${g.now.length + g.wait.length ? '' : 'open'}><summary>Descartados (${g.out.length}): aquí el modelo no funciona</summary>
+          <div class="mks">${g.out.map(m => btn(m, 'No usar', 'off')).join('')}</div></details>` : '')
+      || '<p class="hint">No hay datos de mercado. Puedes usar los tuyos más abajo.</p>';
+    if (source && g.out.some(m => m.id === source.id)) { const d = document.querySelector('.out'); if (d) d.open = true; }
+  }
+
+  $('markets').addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    loadMarket(b.dataset.id, true);
+  });
+  $('ivSeg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-iv]');
+    if (!b || b.dataset.iv === iv) return;
+    iv = b.dataset.iv;
+    // Mantiene el mercado elegido y solo cambia la duración de las velas
+    if (source && source.id) loadMarket(source.id); else renderMarkets();
   });
 
-  $('apiKey').value = store.get('tdKey') || '';
-  $('apiLoad').addEventListener('click', async () => {
-    const key = $('apiKey').value.trim();
-    if (!key) return info('dataInfo', 'Escribe tu clave API de Twelve Data.', true);
-    store.set('tdKey', key);
-    info('dataInfo', 'Descargando…');
+  async function loadMarket(id, scroll) {
+    const my = ++job, interval = iv;
+    const mk = Signals.MARKETS.find(m => m.id === id);
+    source = { name: `${mk.name}, ${IV_NAME[interval]}`, id, iv: interval };
+    renderMarkets();
+    begin();
     try {
-      const symbol = $('apiSymbol').value.trim();
-      setData(await Data.fetchTwelveData(symbol, $('apiInterval').value, key), `${symbol} ${$('apiInterval').value}`);
-    } catch (err) { info('dataInfo', 'Error: ' + err.message, true); }
-  });
+      const [set, text] = await Promise.all([
+        models[interval] ||= getJSON(`data/modelos/${interval}.json`),
+        fetch(`data/${id}_${interval}.csv?u=${encodeURIComponent(marketIndex ? marketIndex.updated : '')}`)
+          .then(r => { if (!r.ok) throw new Error(`No hay datos de ${mk.name}.`); return r.text(); }),
+      ]);
+      if (my !== job) return false;
+      bars = Data.parseCSV(text);
+      const model = set.markets[id];
+      const s = model && Signals.evaluate(bars, model);
+      if (!s) throw new Error(`No hay velas suficientes de ${mk.name}.`);
 
-  const groups = {};
-  for (const s of Signals.MARKETS) (groups[s.group] ||= []).push(s);
-  $('mkSymbol').innerHTML = Object.entries(groups).map(([g, list]) =>
-    `<optgroup label="${g}">${list.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</optgroup>`).join('');
+      // La prueba usa la misma salida que la recomendación
+      const edges = s.options.filter(o => o.edge);
+      const tp = s.best ? s.best.tp : edges.length ? edges[0].tp : 1.5;
+      $('pSl').value = Signals.SL; $('pTp').value = tp; $('pMax').value = Signals.MAX_BARS[interval]; $('pCost').value = mk.cost;
+      $('pTrain').value = 50; $('pFolds').value = 5;
+      info('dataInfo', ''); info('runStatus', '');
 
-  // ---------- Ventaja según el entrenamiento diario ----------
-  // edge[interval][id] = mejor salida con ventaja en el backtest walk-forward, o null si no tiene ninguna
-  const edge = {};
-  let userPicked = false;
-
-  function bestEdge(market) {
-    let best = null;
-    for (const [tp, e] of Object.entries(market.exits)) {
-      if (e.stats.edge && (!best || e.stats.avgR > best.avgR)) best = { tp: +tp, ...e.stats };
-    }
-    return best;
-  }
-
-  function labelOptions() {
-    const iv = $('mkInterval').value, info = edge[iv];
-    for (const opt of $('mkSymbol').options) {
-      const name = Signals.MARKETS.find(m => m.id === opt.value).name;
-      opt.textContent = !info ? name : info[opt.value] ? `${name} · con ventaja` : `${name} · sin ventaja`;
-    }
-    const withEdge = info ? Object.values(info).filter(Boolean).length : 0;
-    $('edgeHint').textContent = info
-      ? `En ${$('mkInterval').selectedOptions[0].text.toLowerCase()}, ${withEdge} de ${Signals.MARKETS.length} mercados tienen ventaja según el entrenamiento diario (backtest con datos no vistos). En los marcados "sin ventaja" el modelo no ha encontrado un patrón útil.`
-      : '';
-  }
-
-  // Al abrir, el mercado con mejor resultado en el backtest de la temporalidad elegida
-  function pickBest() {
-    const info = edge[$('mkInterval').value];
-    if (!info) return;
-    const ranked = Object.entries(info).filter(([, e]) => e).sort((a, b) => b[1].avgR - a[1].avgR);
-    if (ranked.length) $('mkSymbol').value = ranked[0][0];
-  }
-
-  Promise.all(Signals.INTERVALS.map(iv => fetch(`data/modelos/${iv}.json`, { cache: 'no-cache' })
-    .then(r => r.ok ? r.json() : null).catch(() => null)))
-    .then(sets => {
-      sets.forEach((set, k) => {
-        if (!set) return;
-        edge[Signals.INTERVALS[k]] = Object.fromEntries(Object.entries(set.markets).map(([id, m]) => [id, bestEdge(m)]));
+      renderDecision({
+        kind: s.best ? 'enter' : edges.length ? 'wait' : 'avoid',
+        o: s.best || edges[0], t: s.t, maxBars: Signals.MAX_BARS[interval],
       });
-      if (!userPicked) { $('mkInterval').value = '1d'; pickBest(); }
-      labelOptions();
-    });
-
-  $('mkSymbol').addEventListener('change', () => { userPicked = true; });
-  $('mkInterval').addEventListener('change', () => { if (!userPicked) pickBest(); labelOptions(); });
-
-  // Aviso cuando el mercado cargado no tiene ventaja o el backtest no sale positivo
-  function noEdgeWarning(trades) {
-    const loaded = currentMarket && edge[currentMarket.iv] ? edge[currentMarket.iv][currentMarket.id] : undefined;
-    if (loaded === null) return 'Según el entrenamiento diario, el modelo no encuentra un patrón útil en este mercado y temporalidad: ninguna salida tiene ventaja en datos no vistos. No operes este mercado con él.';
-    const chk = Backtest.edgeCheck(result, trades);
-    if (!chk.edge) return `Con estos datos y parámetros el modelo no tiene ventaja demostrada: ${chk.fails.join('; ')}. No operes este mercado con estos ajustes.`;
-    return '';
+      renderOptions(s);
+      const test = runTest(my);
+      if (scroll) $('decision').scrollIntoView();   // con la respuesta ya pintada, sin esperar a la prueba
+      await test;
+      return true;
+    } catch (err) {
+      if (my === job) fail(err);
+      return false;
+    }
   }
-  let currentMarket = null;
 
-  let marketIndex = null;
-  fetch('data/index.json', { cache: 'no-cache' })
-    .then(r => { if (!r.ok) throw new Error(); return r.json(); })
-    .then(idx => {
-      marketIndex = idx;
-      $('marketHint').textContent = `Velas de ${idx.source}, actualizadas solas cada día laborable. Última actualización: ${fmtDate(Date.parse(idx.updated))} UTC.`;
-      $('mkLoad').disabled = false;
-    })
-    .catch(() => { $('marketHint').textContent = 'No se han encontrado datos de mercado. Usa un CSV o Twelve Data.'; });
+  // Deja la página lista para un mercado nuevo
+  function begin() {
+    result = null;
+    for (const id of ['trust', 'replay', 'numbers', 'optionsBox']) show(id, false);
+    document.querySelectorAll('[data-which]').forEach(el => { el.textContent = source.name; });
+    show('decision');
+    show('decisionChart', false);
+    $('decisionBody').innerHTML = '<p class="hint">Calculando…</p>';
+  }
+  function fail(err) {
+    console.error(err);
+    const p = document.createElement('p');
+    p.className = 'info error';
+    p.textContent = `No se ha podido calcular: ${err.message}`;
+    $('decisionBody').replaceChildren(p);
+  }
 
-  $('mkLoad').addEventListener('click', async () => {
-    const s = marketIndex.symbols.find(x => x.id === $('mkSymbol').value);
-    const iv = $('mkInterval').value;
-    info('dataInfo', 'Cargando…');
-    try {
-      const res = await fetch(`data/${s.id}_${iv}.csv?u=${encodeURIComponent(marketIndex.updated)}`);
-      if (!res.ok) throw new Error(`No hay datos de ${s.name} en ${iv}.`);
-      setData(Data.parseCSV(await res.text()), `${s.name} ${$('mkInterval').selectedOptions[0].text}`);
-      // Coste y duración máxima propios de este mercado y temporalidad
-      const mk = Signals.MARKETS.find(m => m.id === s.id);
-      $('pCost').value = mk.cost;
-      $('pMax').value = Signals.MAX_BARS[iv];
-      currentMarket = { id: s.id, iv };
-    } catch (err) { info('dataInfo', err.message, true); }
-  });
+  // ---------- 2. ¿Entro o no? ----------
+  let chart = null;
+  function renderDecision({ kind, o, t, maxBars, custom }) {
+    const d = priceDigits(), side = o && (o.dir > 0 ? 'compra' : 'venta');
+    const price = v => v.toFixed(d).replace('.', ',');
+    let html;
+    if (kind === 'enter') {
+      const gain = Math.abs(o.target - o.entry) / Math.abs(o.entry - o.stop);
+      html = `<div class="reco ${o.dir > 0 ? 'buy' : 'sell'}">
+        <div class="title">${o.dir > 0 ? '▲ Hay entrada: compra' : '▼ Hay entrada: venta'}</div>
+        <p>El modelo calcula un <strong>${pct0(o.p)}</strong> de probabilidad de ganar. Para entrar pide al menos un ${pct0(o.minProb)}, porque si acierta ganas ${num(gain, 1).replace(',0', '')} veces lo que arriesgas.</p>
+        <div class="levels">
+          <div><span>Entrada cerca de</span><strong>${price(o.entry)}</strong></div>
+          <div class="l-bad"><span>Stop loss: corta la pérdida en</span><strong>${price(o.stop)}</strong></div>
+          <div class="l-good"><span>Take profit: recoge la ganancia en</span><strong>${price(o.target)}</strong></div>
+        </div>
+        <p class="hint">Si pasan ${maxBars} velas sin tocar ninguno de los dos, cierra al precio que haya.</p></div>`;
+    } else if (kind === 'wait') {
+      html = `<div class="reco"><div class="title">No, espera</div>
+        <p>Lo mejor que ve es una ${side} con un ${pct(o.p)} de probabilidad, y hace falta al menos un ${pct(o.minProb)}. Vuelve a mirar cuando cierre la próxima vela.</p></div>`;
+    } else {
+      html = `<div class="reco avoid"><div class="title">No uses el modelo aquí</div>
+        <p>En las pruebas con datos pasados no superó los mínimos que se le exigen, así que sus probabilidades no sirven para decidir en este mercado.</p></div>`;
+    }
+    const intraday = source.iv ? source.iv !== '1d' : new Date(t).getUTCHours() > 0;
+    html += `<p class="hint">Calculado con la vela del ${longDate(t, intraday)}. ${custom ? '' : 'El precio puede haberse movido desde entonces: compruébalo en tu plataforma antes de decidir. '}Es un cálculo estadístico, no una recomendación de inversión.</p>`;
+    $('decisionBody').innerHTML = html;
 
-  $('demoLoad').addEventListener('click', () => setData(Data.synthetic(), 'Ejemplo sintético'));
+    show('decisionChart');
+    chart ||= Chart.create($('decisionChart'));
+    if (chart) {
+      const n = bars.length, from = Math.max(0, n - 400);
+      chart.setLevels(kind === 'enter' ? o : null);
+      chart.setBars(bars.slice(from).map((b, k) => ({ time: Number.isFinite(b.t) ? Math.floor(b.t / 1000) : (from + k) * 3600, open: b.o, high: b.h, low: b.l, close: b.c })), d);
+      const len = n - from;
+      chart.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - (innerWidth < 600 ? 35 : 65)), to: len + 5 });
+    }
+  }
 
-  // ---------- Backtest ----------
+  function renderOptions(s) {
+    const d = priceDigits();
+    show('optionsBox');
+    $('optionsTable').innerHTML = `<tr><th>Dirección</th><th>Take profit</th><th>Probabilidad</th><th>Mínima</th><th>R esperado</th><th>Stop loss</th><th>Objetivo</th><th>Con ventaja</th></tr>`
+      + s.options.map(x => `<tr class="${x === s.best ? 'best' : ''}"><td>${x.dir > 0 ? 'Compra' : 'Venta'}</td><td>${num(x.tp, 1)} ATR</td>
+        <td class="${x.p >= x.minProb ? 'good' : ''}">${pct(x.p)}</td><td>${pct(x.minProb)}</td><td>${signed(x.ev)}</td>
+        <td>${x.stop.toFixed(d)}</td><td>${x.target.toFixed(d)}</td><td class="wrap">${x.edge ? 'Sí' : `No: ${(x.stats.fails || []).join('; ')}`}</td></tr>`).join('');
+  }
+
+  // ---------- Prueba con el pasado ----------
   function params() {
     return {
       sl: +$('pSl').value, tp: +$('pTp').value, maxBars: Math.round(+$('pMax').value),
       cost: +$('pCost').value, trainPct: +$('pTrain').value / 100, folds: Math.round(+$('pFolds').value),
     };
   }
+  const breakEven = p => 1 / (1 + p.tp / p.sl);
+  const minProb = p => (1 + Signals.MIN_EV) / (1 + p.tp / p.sl);   // igual que en el entrenamiento diario
 
-  $('runBtn').addEventListener('click', () => {
+  async function runTest(my) {
+    show('trust');
+    $('trustBody').innerHTML = '<p class="hint">Haciendo la prueba con el pasado…</p>';
+    $('trust').classList.add('busy');
+    await paint();
+    if (my !== job) return;
     const p = params();
-    if (!(p.sl > 0 && p.tp > 0 && p.maxBars >= 2 && p.trainPct >= 0.2 && p.trainPct <= 0.9 && p.folds >= 1)) {
-      return info('runStatus', 'Revisa los parámetros.', true);
-    }
-    $('runBtn').disabled = true;
-    info('runStatus', 'Entrenando el modelo y haciendo el backtest…');
-    setTimeout(() => {
-      try {
-        const t0 = performance.now();
-        result = Backtest.run(bars, p);
-        const secs = ((performance.now() - t0) / 1000).toFixed(1);
-        const skipped = result.skipped.length ? ` Bloques sin datos suficientes para entrenar: ${result.skipped.join(', ')}.` : '';
-        info('runStatus', `Listo en ${secs} s.${skipped}`);
-        renderAll();
-      } catch (err) {
-        console.error(err);
-        info('runStatus', 'Error: ' + err.message, true);
-      }
-      $('runBtn').disabled = false;
-    }, 30);
-  });
-
-  $('thr').addEventListener('input', () => result && renderResults());
-
-  function renderAll() {
-    $('results').classList.remove('hidden');
-    // Arranca justo por encima del acierto mínimo para no perder
-    $('thr').value = Math.min(0.8, Math.ceil((breakEven(result.params) + 0.03) * 100) / 100);
+    const res = Backtest.run(bars, p);
+    if (my !== job) return;
+    result = res;
+    thr = minProb(p);
+    $('thr').value = thr;
+    $('trust').classList.remove('busy');
+    $('runBtn').disabled = false;
+    show('numbers');
     renderResults();
     renderCalibration();
     renderWeights();
-    renderSignal();
   }
 
-  function breakEven(p) { return 1 / (1 + p.tp / p.sl); }
+  $('thr').addEventListener('input', () => { if (result) { thr = +$('thr').value; renderResults(); } });
+  $('risk').value = store.get('risk') || 10;
+  $('risk').addEventListener('input', () => { store.set('risk', $('risk').value); if (result) renderMoney(); });
 
+  let last = null;   // última selección de operaciones: { m, trades }
   function renderResults() {
-    const thr = +$('thr').value;
-    $('thrVal').textContent = Math.round(thr * 100) + '%';
-    const p = result.params;
+    const p = result.params, be = breakEven(p);
     const trades = Backtest.selectTrades(result, thr);
-    const m = Backtest.metrics(trades);
-    const base = Backtest.baseline(result);
-    const be = breakEven(p);
-    $('thrHint').textContent = `Solo entra cuando el modelo da al menos esta probabilidad. Por encima de ${pct(be)} (acierto mínimo para no perder con TP ${p.tp} y SL ${p.sl} ATR) el modelo espera ganar dinero con la entrada.`;
+    const chk = Backtest.edgeCheck(result, trades), { m, base } = chk;
+    last = { m, trades };
+    $('thrVal').textContent = pct(thr);
+
+    // Veredicto en lenguaje llano
+    const per100 = v => Math.round(v * 100);
+    const WHY = [
+      [/pocas operaciones/, `solo hizo ${m.n} operaciones, muy pocas para sacar conclusiones`],
+      [/gana lo suficiente/, m.avgR > 0 ? 'ganó demasiado poco' : 'perdió dinero'],
+      [/sin filtro/, 'acertó casi lo mismo que entrando al azar'],
+      [/no ordenan bien/, 'no distingue las entradas buenas de las malas'],
+      [/tramos positivos/, chk.positiveBlocks ? `solo ganó en ${chk.positiveBlocks} de los 4 periodos probados` : 'no ganó en ninguno de los 4 periodos probados'],
+    ];
+    const reasons = chk.fails.map(f => (WHY.find(([re]) => re.test(f)) || [0, f])[1]);
+    $('trustBody').innerHTML = m.n ? `<div class="reco ${chk.edge ? 'ok' : 'avoid'}">
+        <div class="title">${chk.edge ? 'Pasó la prueba' : 'No pasó la prueba'}</div>
+        <p>${chk.edge
+          ? `En ${m.n} operaciones acertó ${num(chk.lift * 100, 0)} más de cada 100 que entrando al azar, y ganó en ${chk.positiveBlocks} de los 4 periodos probados. Que funcionara antes no asegura que siga funcionando.`
+          : `Motivo: ${reasons.join('; ')}. Mejor no operar con esto.`}</p></div>
+      <div class="bars">
+        ${[['El modelo acertó', m.winRate, m.winRate > be ? 'good' : 'bad'], ['Entrando al azar', base.winRate, ''], ['Hace falta para no perder', be, 'need']]
+          .map(([k, v, c]) => `<div class="bar"><span>${k}</span><div><i class="${c}" style="width:${(v * 100).toFixed(1)}%"></i></div><strong>${per100(v)} de cada 100</strong></div>`).join('')}
+      </div>` : '<div class="reco avoid"><div class="title">Sin operaciones</div><p>Con esta probabilidad mínima el modelo no habría entrado nunca.</p></div>';
 
     const cls = (v, ref) => !Number.isFinite(v) ? '' : v > ref ? 'good' : 'bad';
     $('stats').innerHTML = [
       ['Operaciones', m.n, ''],
-      ['% de aciertos', pct(m.winRate), cls(m.winRate, be)],
-      ['Acierto sin filtro', pct(base.winRate), ''],
-      ['Acierto mínimo para no perder', pct(be), ''],
+      ['Aciertos', pct(m.winRate), cls(m.winRate, be)],
+      ['Aciertos al azar', pct(base.winRate), ''],
+      ['Mínimo para no perder', pct(be), ''],
       ['Resultado medio', signed(m.avgR) + ' R', cls(m.avgR, 0)],
       ['Resultado total', signed(m.totalR, 1) + ' R', cls(m.totalR, 0)],
       ['Profit factor', num(m.pf), cls(m.pf, 1)],
       ['Caída máxima', num(m.maxDD, 1) + ' R', ''],
     ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
+    $('verdict').textContent = `Profit factor: lo ganado entre lo perdido; por encima de 1 se gana. AUC: ${num(chk.auc, 3)}; con 0,5 el modelo no distingue nada.${chk.fails.length ? ` No cumple: ${chk.fails.join('; ')}.` : ' Cumple todos los criterios de ventaja.'}`;
 
-    let verdict;
-    if (m.n < 30) verdict = 'Con menos de 30 operaciones el resultado no es fiable estadísticamente. Baja el umbral o usa más datos.';
-    else if (m.avgR > 0 && m.winRate > base.winRate) verdict = `El filtro del modelo mejora el acierto en ${((m.winRate - base.winRate) * 100).toFixed(1)} puntos frente a entrar sin filtro y el resultado medio es positivo en datos no vistos. Confírmalo con otros periodos y otros activos antes de fiarte.`;
-    else if (m.winRate > base.winRate) verdict = 'El modelo mejora algo el acierto frente a entrar sin filtro, pero no lo suficiente para cubrir las pérdidas y los costes.';
-    else verdict = 'El modelo no mejora a entrar sin filtro: con estos datos y parámetros no ha encontrado un patrón útil.';
-    $('verdict').textContent = `1 R = lo que pierdes si salta el stop. ${verdict}`;
-    const warn = noEdgeWarning(trades);
-    for (const id of ['edgeWarn', 'replayWarn']) {
-      $(id).textContent = warn;
-      $(id).classList.toggle('hidden', !warn);
-    }
-
-    drawEquity(m.equity);
-    renderThresholdTable(thr, base);
+    renderMoney();
+    renderThresholdTable(base);
     renderTrades(trades);
     Replay.update(result, bars, thr, trades);
   }
 
-  function renderThresholdTable(current, base) {
-    const rows = [];
-    const from = Math.max(0.2, Math.floor((breakEven(result.params) - 0.1) * 40) / 40);
+  function renderMoney() {
+    const risk = Math.max(0, +$('risk').value || 0), { m } = last;
+    $('money').innerHTML = [
+      ['Resultado final', euros(m.totalR * risk), m.totalR > 0 ? 'good' : m.totalR < 0 ? 'bad' : ''],
+      ['Peor racha', euros(-m.maxDD * risk), ''],
+      ['Operaciones', m.n, ''],
+    ].map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
+    drawEquity(m.equity.map(v => v * risk));
+  }
+
+  function renderThresholdTable(base) {
+    const rows = [], from = Math.max(0.2, Math.floor((breakEven(result.params) - 0.1) * 40) / 40);
     for (let t = from; t <= from + 0.351; t += 0.025) {
       const m = Backtest.metrics(Backtest.selectTrades(result, t));
-      const isCur = Math.abs(t - current) < 0.0125;
-      rows.push(`<tr class="${isCur ? 'current' : ''}"><td>${Math.round(t * 1000) / 10}%</td><td>${m.n}</td>
+      rows.push(`<tr class="${Math.abs(t - thr) < 0.0125 ? 'current' : ''}"><td>${pct(t)}</td><td>${m.n}</td>
         <td>${pct(m.winRate)}</td><td>${signed(m.avgR)}</td><td>${signed(m.totalR, 1)}</td><td>${num(m.pf)}</td></tr>`);
     }
-    $('thrTable').innerHTML = `<tr><th>Umbral</th><th>Operaciones</th><th>% aciertos</th><th>R medio</th><th>R total</th><th>Profit factor</th></tr>${rows.join('')}`
-      + `<tr><td colspan="6" class="hint" style="text-align:left;white-space:normal">Ojo: elegir el mejor umbral mirando esta tabla es optimizar sobre el periodo de prueba; espera algo peor en real. Acierto sin filtro: ${pct(base.winRate)} en ${base.n} entradas posibles.</td></tr>`;
+    $('thrTable').innerHTML = `<tr><th>Probabilidad mínima</th><th>Operaciones</th><th>Aciertos</th><th>R medio</th><th>R total</th><th>Profit factor</th></tr>${rows.join('')}`
+      + `<tr><td colspan="6" class="hint wrap">No elijas la fila que mejor salió: sería ajustarse al pasado y en real irá peor. Al azar acertó un ${pct(base.winRate)} en ${base.n} entradas posibles.</td></tr>`;
   }
 
   function renderCalibration() {
-    const rows = Backtest.calibration(result).map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td>
-      <td>${b.n}</td><td>${pct(b.sumP / b.n)}</td><td>${pct(b.wins / b.n)}</td></tr>`);
-    $('calTable').innerHTML = `<tr><th>Probabilidad del modelo</th><th>Casos</th><th>Media predicha</th><th>Acierto real</th></tr>${rows.join('')}`;
+    $('calTable').innerHTML = `<tr><th>El modelo dijo</th><th>Casos</th><th>Media que dijo</th><th>Acierto real</th></tr>`
+      + Backtest.calibration(result).map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td>
+        <td>${b.n}</td><td>${pct(b.sumP / b.n)}</td><td>${pct(b.wins / b.n)}</td></tr>`).join('');
   }
 
   function renderWeights() {
     if (!result.weights) { $('weightsTable').innerHTML = ''; return; }
     const { long, short } = result.weights;
-    const rows = Model.FEATURE_NAMES.map((name, j) => ({ name, l: long[j], s: short[j] }))
-      .sort((a, b) => Math.max(Math.abs(b.l), Math.abs(b.s)) - Math.max(Math.abs(a.l), Math.abs(a.s)))
-      .map(r => `<tr><td>${r.name}</td><td class="${r.l > 0 ? 'good' : 'bad'}">${signed(r.l)}</td><td class="${r.s > 0 ? 'good' : 'bad'}">${signed(r.s)}</td></tr>`);
-    $('weightsTable').innerHTML = `<tr><th>Patrón</th><th>Peso en largos</th><th>Peso en cortos</th></tr>${rows.join('')}`
-      + `<tr><td colspan="3" class="hint" style="text-align:left;white-space:normal">Positivo: cuanto mayor es ese valor, más probable el acierto según el modelo. Pesos del modelo entrenado con todo el histórico.</td></tr>`;
+    $('weightsTable').innerHTML = `<tr><th>Patrón</th><th>Peso en compras</th><th>Peso en ventas</th></tr>`
+      + Model.FEATURE_NAMES.map((name, j) => ({ name, l: long[j], s: short[j] }))
+        .sort((a, b) => Math.max(Math.abs(b.l), Math.abs(b.s)) - Math.max(Math.abs(a.l), Math.abs(a.s)))
+        .map(r => `<tr><td>${r.name}</td><td class="${r.l > 0 ? 'good' : 'bad'}">${signed(r.l)}</td><td class="${r.s > 0 ? 'good' : 'bad'}">${signed(r.s)}</td></tr>`).join('')
+      + `<tr><td colspan="3" class="hint wrap">Positivo: cuanto mayor es ese valor, más probable el acierto según el modelo.</td></tr>`;
   }
 
   function renderTrades(trades) {
-    const d = priceDigits();
-    const rows = trades.slice(-30).reverse().map(t => `<tr><td>${fmtDate(bars[t.entryIdx].t)}</td>
-      <td>${t.dir > 0 ? 'Largo' : 'Corto'}</td><td>${pct(t.prob)}</td><td>${t.entry.toFixed(d)}</td><td>${t.exit.toFixed(d)}</td>
-      <td>${t.reason}</td><td class="${t.r > 0 ? 'good' : 'bad'}">${signed(t.r)}</td></tr>`);
-    $('tradesTable').innerHTML = `<tr><th>Entrada</th><th>Dirección</th><th>Prob.</th><th>Precio entrada</th><th>Precio salida</th><th>Salida por</th><th>R</th></tr>${rows.join('') || '<tr><td colspan="7">Sin operaciones con este umbral.</td></tr>'}`;
-  }
-
-  function renderSignal() {
-    const s = result.current;
-    if (!s) { $('signal').classList.add('hidden'); return; }
-    $('signal').classList.remove('hidden');
-    const p = result.params, d = priceDigits(), last = bars[s.idx];
-    const thr = +$('thr').value;
-    const side = (name, dir, prob) => {
-      const entry = last.c;
-      const sl = entry - dir * p.sl * s.atr, tp = entry + dir * p.tp * s.atr;
-      const ok = prob >= thr;
-      return `<div class="stat"><div class="k">${name}</div><div class="v ${ok ? 'good' : ''}">${pct(prob)}</div>
-        <div class="hint">Entrada aprox. ${entry.toFixed(d)} · SL ${sl.toFixed(d)} · TP ${tp.toFixed(d)}<br>${ok ? 'Supera el umbral' : 'No supera el umbral'} (${Math.round(thr * 100)}%)</div></div>`;
-    };
-    $('signalBody').innerHTML = `<p class="hint">Vela del ${fmtDate(last.t)}, cierre ${last.c.toFixed(d)}. Probabilidad estimada de acierto si se entra en la apertura de la vela siguiente:</p>
-      <div class="signal-row">${side('Largo', 1, s.pL)}${side('Corto', -1, s.pS)}</div>
-      <p class="hint">Compara esta probabilidad con la tabla de calibración: lo que importa es cuánto acertó el modelo en el pasado cuando dio valores parecidos. Es un cálculo estadístico, no una recomendación.</p>`;
+    const d = priceDigits(), WHY = { TP: 'Take profit', SL: 'Stop loss' };
+    $('tradesTable').innerHTML = `<tr><th>Entrada</th><th>Dirección</th><th>Prob.</th><th>Precio entrada</th><th>Precio salida</th><th>Salida por</th><th>R</th></tr>`
+      + (trades.slice(-30).reverse().map(t => `<tr><td>${fmtDate(bars[t.entryIdx].t)}</td>
+        <td>${t.dir > 0 ? 'Compra' : 'Venta'}</td><td>${pct(t.prob)}</td><td>${t.entry.toFixed(d)}</td><td>${t.exit.toFixed(d)}</td>
+        <td>${WHY[t.reason] || t.reason}</td><td class="${t.r > 0 ? 'good' : 'bad'}">${signed(t.r)}</td></tr>`).join('') || '<tr><td colspan="7">Sin operaciones.</td></tr>');
   }
 
   function drawEquity(eq) {
-    const cv = $('equity'), dpr = window.devicePixelRatio || 1;
-    const w = cv.clientWidth, h = 220;
+    const cv = $('equity'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = 220;
+    if (!w) return;
     cv.width = w * dpr; cv.height = h * dpr;
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(document.documentElement);
-    const col = n => css.getPropertyValue(n).trim();
+    const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
     ctx.clearRect(0, 0, w, h);
-    ctx.font = '11px system-ui, sans-serif';
-    if (eq.length < 2) {
-      ctx.fillStyle = col('--muted');
-      ctx.fillText('Sin operaciones', 12, 20);
-      return;
-    }
-    const pad = { l: 44, r: 10, t: 12, b: 20 };
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = col('--muted');
+    if (eq.length < 2) { ctx.fillText('Sin operaciones', 12, 20); return; }
+    const pad = { l: 62, r: 10, t: 12, b: 22 };
     const min = Math.min(0, ...eq), max = Math.max(0, ...eq), span = max - min || 1;
     const x = i => pad.l + (i / (eq.length - 1)) * (w - pad.l - pad.r);
     const y = v => pad.t + (1 - (v - min) / span) * (h - pad.t - pad.b);
-
-    ctx.strokeStyle = col('--grid'); ctx.fillStyle = col('--muted'); ctx.lineWidth = 1;
+    ctx.strokeStyle = col('--grid'); ctx.lineWidth = 1;
     for (let k = 0; k <= 4; k++) {
       const v = min + (span * k) / 4, yy = Math.round(y(v)) + 0.5;
       ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(w - pad.r, yy); ctx.stroke();
-      ctx.fillText(v.toFixed(1), 6, yy + 4);
+      ctx.fillText(euros(Math.round(v)), 6, yy + 4);
     }
     ctx.strokeStyle = col('--muted');
     ctx.beginPath(); ctx.moveTo(pad.l, y(0)); ctx.lineTo(w - pad.r, y(0)); ctx.stroke();
-    ctx.fillText(`${eq.length - 1} operaciones`, pad.l, h - 5);
-
+    ctx.fillText('Primera operación', pad.l, h - 5);
+    ctx.textAlign = 'right'; ctx.fillText('Última', w - pad.r, h - 5); ctx.textAlign = 'left';
     ctx.strokeStyle = eq[eq.length - 1] >= 0 ? col('--good') : col('--bad');
     ctx.lineWidth = 2;
     ctx.beginPath();
     eq.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
     ctx.stroke();
   }
+  window.addEventListener('resize', () => result && renderMoney());
 
-  window.addEventListener('resize', () => result && renderResults());
+  // ---------- Datos y ajustes propios ----------
+  document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== tab.dataset.tab));
+  }));
+
+  function setData(newBars, name) {
+    if (newBars.length < 500) throw new Error(`Solo hay ${newBars.length} velas. Hacen falta al menos 500, mejor más de 2000.`);
+    ++job;
+    bars = newBars;
+    result = null;
+    source = { name };
+    renderMarkets();
+    for (const id of ['decision', 'trust', 'replay', 'numbers']) show(id, false);
+    $('runBtn').disabled = false;
+    info('runStatus', '');
+    info('dataInfo', `${name}: ${bars.length} velas, del ${fmtDate(bars[0].t)} al ${fmtDate(bars[bars.length - 1].t)}. Revisa los ajustes y pulsa "Calcular con mis ajustes".`);
+  }
+
+  $('csvFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try { setData(Data.parseCSV(await file.text()), file.name); } catch (err) { info('dataInfo', err.message, true); }
+  });
+  $('apiKey').value = store.get('tdKey') || '';
+  $('apiLoad').addEventListener('click', async () => {
+    const key = $('apiKey').value.trim(), symbol = $('apiSymbol').value.trim();
+    if (!key) return info('dataInfo', 'Escribe tu clave API de Twelve Data.', true);
+    store.set('tdKey', key);
+    info('dataInfo', 'Descargando…');
+    try { setData(await Data.fetchTwelveData(symbol, $('apiInterval').value, key), `${symbol}, ${$('apiInterval').selectedOptions[0].text}`); }
+    catch (err) { info('dataInfo', 'Error: ' + err.message, true); }
+  });
+  $('demoLoad').addEventListener('click', () => setData(Data.synthetic(), 'Ejemplo inventado'));
+
+  $('runBtn').addEventListener('click', async () => {
+    const p = params();
+    if (!(p.sl > 0 && p.tp > 0 && p.cost >= 0 && p.maxBars >= 2 && p.trainPct >= 0.2 && p.trainPct <= 0.9 && p.folds >= 1)) {
+      return info('runStatus', 'Revisa los ajustes: hay algún valor vacío o fuera de rango.', true);
+    }
+    const my = ++job;
+    $('runBtn').disabled = true;
+    info('runStatus', 'Calculando…');
+    begin();
+    try {
+      await runTest(my);
+      if (my !== job) return;
+      const s = result.current;
+      if (!s) throw new Error('no hay datos suficientes para la última vela.');
+      const chk = Backtest.edgeCheck(result, last.trades);
+      const dir = s.pL >= s.pS ? 1 : -1, prob = Math.max(s.pL, s.pS), entry = bars[s.idx].c + dir * p.cost;
+      const o = { dir, p: prob, minProb: minProb(p), entry, stop: entry - dir * p.sl * s.atr, target: entry + dir * p.tp * s.atr };
+      renderDecision({ kind: !chk.edge ? 'avoid' : prob >= o.minProb ? 'enter' : 'wait', o, t: bars[s.idx].t, maxBars: p.maxBars, custom: true });
+      const sk = result.skipped.length ? ' Alguna parte de la prueba no tenía datos suficientes para aprender.' : '';
+      info('runStatus', `Listo. El resultado está arriba, en "¿Entro o no?".${sk}`);
+      $('decision').scrollIntoView();
+    } catch (err) {
+      if (my === job) { fail(err); info('runStatus', 'Error: ' + err.message, true); }
+    }
+    $('runBtn').disabled = false;
+  });
+
+  // ---------- Arranque ----------
+  Promise.all([getJSON('data/senales.json'), getJSON('data/index.json')])
+    .then(([sig, idx]) => {
+      summary = sig; marketIndex = idx;
+      const g = groupsFor(iv), first = g.now[0] || g.wait[0] || g.out[0];
+      renderMarkets();
+      if (first) loadMarket(first.id);
+    })
+    .catch(err => { console.error(err); renderMarkets(); });
 })();
